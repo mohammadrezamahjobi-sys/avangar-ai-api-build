@@ -40,6 +40,8 @@ public class ImageEditorActivity extends Activity {
     private boolean rendering = false;
     private EditText watermarkInput;
     private String overlayText = "";
+    private int watermarkSizePercent = 5, watermarkOpacity = 90, watermarkColor = Color.WHITE;
+    private TextView watermarkSizeLabel, watermarkOpacityLabel;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -97,6 +99,16 @@ public class ImageEditorActivity extends Activity {
         watermarkInput.setTextColor(Color.WHITE);
         watermarkInput.setHintTextColor(0xFF9297AA);
         page.addView(watermarkInput,new LinearLayout.LayoutParams(-1,dp(54)));
+        watermarkSizeLabel = label("اندازه نوشته: ۵٪",14,0xFFCFD2DF,false);
+        page.addView(watermarkSizeLabel);
+        addSlider(page,2,12,5,value -> { watermarkSizePercent=value; watermarkSizeLabel.setText("اندازه نوشته: "+value+"٪"); render(); });
+        watermarkOpacityLabel = label("شفافیت نوشته: ۹۰٪",14,0xFFCFD2DF,false);
+        page.addView(watermarkOpacityLabel);
+        addSlider(page,20,100,90,value -> { watermarkOpacity=value; watermarkOpacityLabel.setText("شفافیت نوشته: "+value+"٪"); render(); });
+        addAction(page,"تغییر رنگ نوشته (سفید / مشکی / فیروزه‌ای)",() -> {
+            watermarkColor = watermarkColor==Color.WHITE ? Color.BLACK : (watermarkColor==Color.BLACK ? Color.rgb(53,214,208) : Color.WHITE);
+            render();
+        });
         addAction(page,"ثبت نوشته روی تصویر",() -> { overlayText=watermarkInput.getText().toString().trim(); render(); });
         addAction(page,"حذف نوشته از تصویر",() -> { overlayText=""; watermarkInput.setText(""); render(); });
 
@@ -163,6 +175,9 @@ public class ImageEditorActivity extends Activity {
     private void resetEdits() {
         exposure=0; contrast=100; saturation=100; warmth=0;
         rotation=0; flipHorizontal=false; cropRatio=0f; overlayText="";
+        watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE;
+        if(watermarkSizeLabel!=null) watermarkSizeLabel.setText("اندازه نوشته: ۵٪");
+        if(watermarkOpacityLabel!=null) watermarkOpacityLabel.setText("شفافیت نوشته: ۹۰٪");
         if(watermarkInput!=null) watermarkInput.setText("");
         updateLabels(); render();
     }
@@ -213,8 +228,8 @@ public class ImageEditorActivity extends Activity {
                 Canvas textCanvas=new Canvas(withText);
                 textCanvas.drawBitmap(transformed,0,0,null);
                 Paint textPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
-                textPaint.setColor(Color.WHITE);
-                textPaint.setTextSize(Math.max(28f,transformed.getWidth()*0.045f));
+                textPaint.setColor(Color.argb(Math.round(255f*watermarkOpacity/100f),Color.red(watermarkColor),Color.green(watermarkColor),Color.blue(watermarkColor)));
+                textPaint.setTextSize(Math.max(18f,transformed.getWidth()*watermarkSizePercent/100f));
                 textPaint.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD));
                 textPaint.setShadowLayer(4f,2f,2f,Color.BLACK);
                 float x=Math.max(18f,transformed.getWidth()*0.035f);
@@ -288,6 +303,9 @@ public class ImageEditorActivity extends Activity {
                 original=b; edited=b;
                 exposure=0; contrast=100; saturation=100; warmth=0;
                 rotation=0; flipHorizontal=false; cropRatio=0f; overlayText="";
+                watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE;
+                if(watermarkSizeLabel!=null) watermarkSizeLabel.setText("اندازه نوشته: ۵٪");
+                if(watermarkOpacityLabel!=null) watermarkOpacityLabel.setText("شفافیت نوشته: ۹۰٪");
                 if(watermarkInput!=null) watermarkInput.setText("");
                 updateLabels();
                 preview.setImageBitmap(original);
