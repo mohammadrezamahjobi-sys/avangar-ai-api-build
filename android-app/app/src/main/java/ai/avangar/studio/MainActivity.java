@@ -176,7 +176,7 @@ public class MainActivity extends Activity {
                 JSONObject response = new JSONObject(body);
                 JSONObject available = response.getJSONObject("available");
                 JSONObject notes = response.optJSONObject("notes");
-                StringBuilder report = new StringBuilder("وضعیت واقعی موتورهای آوانگار\\n");
+                StringBuilder report = new StringBuilder("وضعیت واقعی موتورهای آوانگار\n");
                 String[][] labels = {
                     {"health_check", "سلامت سرور"},
                     {"capability_discovery", "تشخیص قابلیت‌ها"},
@@ -190,13 +190,13 @@ public class MainActivity extends Activity {
                 for (String[] item : labels) {
                     report.append(item[1]).append(": ")
                           .append(available.optBoolean(item[0], false) ? "فعال" : "غیرفعال")
-                          .append('\\n');
+                          .append('\n');
                 }
                 if (notes != null) {
-                    report.append("\\nتوضیح موسیقی: ").append(notes.optString("music", ""));
-                    report.append("\\nتوضیح صدا: ").append(notes.optString("voice", ""));
-                    report.append("\\nتوضیح تصویر: ").append(notes.optString("image", ""));
-                    report.append("\\nتوضیح ویدئو: ").append(notes.optString("video", ""));
+                    report.append("\nتوضیح موسیقی: ").append(notes.optString("music", ""));
+                    report.append("\nتوضیح صدا: ").append(notes.optString("voice", ""));
+                    report.append("\nتوضیح تصویر: ").append(notes.optString("image", ""));
+                    report.append("\nتوضیح ویدئو: ").append(notes.optString("video", ""));
                 }
                 message = report.toString();
                 ok = true;
