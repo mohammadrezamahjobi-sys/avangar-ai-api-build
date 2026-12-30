@@ -6,6 +6,11 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.content.Intent;
 import android.net.Uri;
+import android.content.ContentValues;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import java.io.File;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -186,15 +191,85 @@ public class MainActivity extends Activity {
                     downloadUrl = url;
                     if (downloadButton == null) {
                         downloadButton = new Button(this);
-                        downloadButton.setText("باز کردن / دریافت فایل WAV");
-                        downloadButton.setOnClickListener(v -> {
-                            if (downloadUrl != null) startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)));
-                        });
+                        downloadButton.setText("ذخیرهٔ فایل WAV در گوشی");
+                        downloadButton.setOnClickListener(v -> saveMusicToPhone());
                         rootPage.addView(downloadButton);
                     }
                 }
             });
         });
     }
+    private void saveMusicToPhone() {
+        final String sourceUrl = downloadUrl;
+        if (sourceUrl == null) {
+            status.setText("ابتدا یک قطعه بساز.");
+            return;
+        }
+        downloadButton.setEnabled(false);
+        status.setText("در حال دریافت و ذخیرهٔ فایل WAV در گوشی...");
+        network.execute(() -> {
+            HttpURLConnection c = null;
+            String result;
+            boolean ok = false;
+            Uri savedUri = null;
+            File savedFile = null;
+            try {
+                c = (HttpURLConnection) new URL(sourceUrl).openConnection();
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(120000);
+                c.setRequestMethod("GET");
+                if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+                String fileName = "Avangar-" + System.currentTimeMillis() + ".wav";
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Audio.Media.DISPLAY_NAME, fileName);
+                    values.put(MediaStore.Audio.Media.MIME_TYPE, "audio/wav");
+                    values.put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/Avangar");
+                    values.put(MediaStore.Audio.Media.IS_PENDING, 1);
+                    savedUri = getContentResolver().insert(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
+                    if (savedUri == null) throw new Exception("ساخت فایل مقصد ناموفق بود.");
+                    try (InputStream in = c.getInputStream();
+                         OutputStream out = getContentResolver().openOutputStream(savedUri, "w")) {
+                        if (out == null) throw new Exception("فایل مقصد قابل نوشتن نیست.");
+                        byte[] buffer = new byte[16384];
+                        int count;
+                        while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    }
+                    ContentValues ready = new ContentValues();
+                    ready.put(MediaStore.Audio.Media.IS_PENDING, 0);
+                    getContentResolver().update(savedUri, ready, null, null);
+                    result = "فایل موسیقی در پوشهٔ Music/Avangar ذخیره شد.";
+                } else {
+                    File base = getExternalFilesDir(Environment.DIRECTORY_MUSIC);
+                    if (base == null) throw new Exception("فضای ذخیره‌سازی در دسترس نیست.");
+                    File folder = new File(base, "Avangar");
+                    if (!folder.exists() && !folder.mkdirs()) throw new Exception("ساخت پوشه ناموفق بود.");
+                    savedFile = new File(folder, fileName);
+                    try (InputStream in = c.getInputStream();
+                         OutputStream out = new java.io.FileOutputStream(savedFile)) {
+                        byte[] buffer = new byte[16384];
+                        int count;
+                        while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    }
+                    result = "فایل در فضای موسیقی اختصاصی برنامه ذخیره شد: " + savedFile.getAbsolutePath();
+                }
+                ok = true;
+            } catch (Exception e) {
+                if (savedUri != null) getContentResolver().delete(savedUri, null, null);
+                if (savedFile != null) savedFile.delete();
+                result = "ذخیرهٔ فایل ناموفق بود: " + e.getMessage();
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final boolean success = ok;
+            final String message = result;
+            runOnUiThread(() -> {
+                status.setText(message);
+                status.setTextColor(success ? CYAN : 0xFFFF8A80);
+                downloadButton.setEnabled(true);
+            });
+        });
+    }
+
     @Override protected void onDestroy() { network.shutdownNow(); super.onDestroy(); }
 }
