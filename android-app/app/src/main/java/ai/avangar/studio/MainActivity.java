@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
         capabilities.setText("نمایش قابلیت‌های واقعی سرور");
         capabilities.setOnClickListener(v -> checkCapabilities());
         page.addView(capabilities);
-        status = text("نسخه 0.11.0؛ آهنگ‌سازی ابری، اصلاح رنگ و کادر تصویر، و برش ویدئو.", 12, 0xFFB8BBCB, false);
+        status = text("نسخه "+BuildConfig.VERSION_NAME+"؛ آهنگ‌سازی ابری، ویرایش تصویر با واترمارک و برش ویدئو.", 12, 0xFFB8BBCB, false);
         page.addView(status);
         setContentView(scroll);
     }
