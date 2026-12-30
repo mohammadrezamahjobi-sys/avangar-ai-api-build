@@ -1,1 +1,1 @@
-Avangar 0.23.0 build fix - Media3 requires compileSdk 36
+Avangar 0.23.0 build fix - use Android SDK setup action
