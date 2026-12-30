@@ -243,7 +243,7 @@ public class VideoEditorActivity extends Activity {
                                             if (!output.isFile() || output.length() < 1024) throw new Exception("فایل خروجی معتبر ساخته نشد.");
                                             Uri saved = publish(output);
                                             message = "میکس ویدئو با موفقیت رندر و ذخیره شد: " + saved
-                                                    + "\nحجم خروجی: " + (exportResult.fileSize / 1024) + " کیلوبایت";
+                                                    + "\nحجم خروجی: " + (output.length() / 1024) + " کیلوبایت";
                                         } catch (Exception e) { message = "رندر تمام شد اما ذخیره خروجی ناموفق بود: " + e.getMessage(); }
                                         finally { output.delete(); }
                                         final String result = message;
