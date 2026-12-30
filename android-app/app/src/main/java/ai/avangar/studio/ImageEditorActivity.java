@@ -230,8 +230,7 @@ public class ImageEditorActivity extends Activity {
         final int watermarkSizePercent = this.watermarkSizePercent, watermarkPosition = this.watermarkPosition;
         final boolean watermarkOutline = this.watermarkOutline;
         renderExecutor.execute(() -> {
-        if(source==null || rendering) return;
-        rendering=true;
+        if (generation != renderGeneration.get() || source.isRecycled()) return;
         try {
             ColorMatrix cm=new ColorMatrix();
             cm.setSaturation(saturation/100f);
