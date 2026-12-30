@@ -58,6 +58,10 @@ public class MainActivity extends Activity {
         addModule(page, "♫   آهنگ‌سازی", "تنظیم چندلایه: ملودی، هارمونی، بیس و ریتم؛ خروجی استریو WAV");
         addModule(page, "◉   صدای شخصی", "دریافت نمونه صوتی با رضایت صاحب صدا؛ مدل خوانندگی هنوز نصب نشده");
         addModule(page, "▧   ویرایش تصویر", "زیرساخت اتصال آماده توسعه؛ موتور تولید تصویر هنوز نصب نشده");
+        Button imageEditor = new Button(this);
+        imageEditor.setText("باز کردن ویرایشگر واقعی تصویر");
+        imageEditor.setOnClickListener(v -> startActivity(new Intent(this, ImageEditorActivity.class)));
+        page.addView(imageEditor);
         addModule(page, "▣   تدوین ویدئو", "زیرساخت اتصال آماده توسعه؛ موتور ویدئو هنوز نصب نشده");
         addSpace(page, 14);
         page.addView(text("ساخت موسیقی", 19, Color.WHITE, true));
