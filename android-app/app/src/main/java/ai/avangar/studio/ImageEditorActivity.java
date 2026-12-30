@@ -132,6 +132,7 @@ public class ImageEditorActivity extends Activity {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode==PICK_IMAGE && resultCode==RESULT_OK && data!=null){
             Uri uri=data.getData();
+            try {
             if(uri==null)throw new Exception("آدرس تصویر معتبر نیست");
             BitmapFactory.Options bounds=new BitmapFactory.Options();
             bounds.inJustDecodeBounds=true;
