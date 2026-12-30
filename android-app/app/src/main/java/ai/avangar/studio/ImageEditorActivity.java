@@ -27,6 +27,9 @@ import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class ImageEditorActivity extends Activity {
     private static final int PICK_IMAGE = 4101;
@@ -41,7 +44,8 @@ public class ImageEditorActivity extends Activity {
     private String activePreset = "none";
     private boolean flipHorizontal = false;
     private float cropRatio = 0f; // 0 means original aspect ratio
-    private boolean rendering = false;
+    private final ExecutorService renderExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicInteger renderGeneration = new AtomicInteger(0);
     private EditText watermarkInput;
     private String overlayText = "";
     private int watermarkSizePercent = 5, watermarkOpacity = 90, watermarkColor = Color.WHITE;
@@ -212,8 +216,21 @@ public class ImageEditorActivity extends Activity {
         render();
     }
 
-    private void render() {
-        if(original==null || rendering) return;
+        private void render() {
+        final Bitmap source = original;
+        if (source == null || source.isRecycled()) return;
+        final int generation = renderGeneration.incrementAndGet();
+        final int exposure = this.exposure, contrast = this.contrast, saturation = this.saturation;
+        final int warmth = this.warmth, shadows = this.shadows, highlights = this.highlights;
+        final int rotation = this.rotation, vignette = this.vignette;
+        final float straightenAngle = this.straightenAngle, cropRatio = this.cropRatio;
+        final boolean flipHorizontal = this.flipHorizontal, flipVertical = this.flipVertical;
+        final String activePreset = this.activePreset, overlayText = this.overlayText;
+        final int watermarkOpacity = this.watermarkOpacity, watermarkColor = this.watermarkColor;
+        final int watermarkSizePercent = this.watermarkSizePercent, watermarkPosition = this.watermarkPosition;
+        final boolean watermarkOutline = this.watermarkOutline;
+        renderExecutor.execute(() -> {
+        if(source==null || rendering) return;
         rendering=true;
         try {
             ColorMatrix cm=new ColorMatrix();
@@ -257,11 +274,11 @@ public class ImageEditorActivity extends Activity {
                 preset.setSaturation(1.12f);
             }
             cm.postConcat(preset);
-            Bitmap base=Bitmap.createBitmap(original.getWidth(),original.getHeight(),Bitmap.Config.ARGB_8888);
+            Bitmap base=Bitmap.createBitmap(source.getWidth(),source.getHeight(),Bitmap.Config.ARGB_8888);
             Canvas canvas=new Canvas(base);
             Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
             paint.setColorFilter(new ColorMatrixColorFilter(cm));
-            canvas.drawBitmap(original,0,0,paint);
+            canvas.drawBitmap(source,0,0,paint);
 
             Bitmap toneAdjusted=applyShadowHighlight(base,shadows,highlights);
             if(toneAdjusted!=base) base.recycle();
@@ -312,15 +329,29 @@ public class ImageEditorActivity extends Activity {
                     textPaint.setColor(Color.argb(Math.round(255f*watermarkOpacity/100f),Color.red(watermarkColor),Color.green(watermarkColor),Color.blue(watermarkColor)));
                 }
                 textCanvas.drawText(overlayText,x,y,textPaint);
-                if(transformed!=original) transformed.recycle();
+                if(transformed!=source) transformed.recycle();
                 transformed=withText;
             }
-            replaceEdited(transformed);
-            preview.setImageBitmap(edited);
-            info.setText("پیش‌نمایش به‌روز شد؛ خروجی در اندازه پردازش‌شده ذخیره می‌شود.");
+            final Bitmap rendered = transformed;
+            runOnUiThread(() -> {
+                if (generation == renderGeneration.get() && source == original && !isFinishing()) {
+                    replaceEdited(rendered);
+                    preview.setImageBitmap(edited);
+                    info.setText("پیش‌نمایش به‌روز شد؛ خروجی در اندازه پردازش‌شده ذخیره می‌شود.");
+                } else if (rendered != source && !rendered.isRecycled()) {
+                    rendered.recycle();
+                }
+            });
         } catch(Exception e) {
-            info.setText("اعمال تنظیمات ناموفق بود: "+e.getMessage());
-        } finally { rendering=false; }
+            final String error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            runOnUiThread(() -> {
+                if (generation == renderGeneration.get() && source == original && info != null) {
+                    info.setText("اعمال تنظیمات ناموفق بود: " + error);
+                }
+            });
+        }
+    
+        });
     }
 
 
@@ -425,6 +456,7 @@ public class ImageEditorActivity extends Activity {
                     b=BitmapFactory.decodeStream(in,null,options);
                 }
                 if(b==null)throw new Exception("فرمت تصویر پشتیبانی نمی‌شود");
+                renderGeneration.incrementAndGet();
                 if(edited!=null && edited!=original)edited.recycle();
                 if(original!=null)original.recycle();
                 original=b; edited=b;
@@ -454,6 +486,8 @@ public class ImageEditorActivity extends Activity {
     }
     private int dp(int n) { return (int)(n*getResources().getDisplayMetrics().density+.5f); }
     @Override protected void onDestroy() {
+        renderGeneration.incrementAndGet();
+        renderExecutor.shutdownNow();
         if(edited!=null && edited!=original)edited.recycle();
         if(original!=null)original.recycle();
         super.onDestroy();
