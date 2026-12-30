@@ -32,7 +32,8 @@ public class MainActivity extends Activity {
     private static final String API_BASE_URL = "https://avangar-ai-api.onrender.com";
     private TextView status;
     private LinearLayout rootPage;
-    private Button check, generate;
+    private Button check, generate, downloadButton;
+    private String downloadUrl;
     private Spinner style;
     private EditText bpm, duration, title;
     private final ExecutorService network = Executors.newSingleThreadExecutor();
@@ -174,9 +175,15 @@ public class MainActivity extends Activity {
                 status.setText(result); status.setTextColor(url == null ? 0xFFFF8A80 : CYAN);
                 generate.setEnabled(true);
                 if (url != null) {
-                    Button download = new Button(this); download.setText("باز کردن / دریافت فایل WAV");
-                    download.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
-                    rootPage.addView(download);
+                    downloadUrl = url;
+                    if (downloadButton == null) {
+                        downloadButton = new Button(this);
+                        downloadButton.setText("باز کردن / دریافت فایل WAV");
+                        downloadButton.setOnClickListener(v -> {
+                            if (downloadUrl != null) startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)));
+                        });
+                        rootPage.addView(downloadButton);
+                    }
                 }
             });
         });
