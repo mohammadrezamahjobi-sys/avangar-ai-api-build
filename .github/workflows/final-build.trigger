@@ -2,3 +2,4 @@ Avangar 0.24.0 parallel-install build triggered
 Gradle dependency-resolved build 2026-12-30T19:30Z
 
 Fallback Maven mirrors added for CodeAssist dependency resolution.
+Image editor rendering moved off the UI thread with stale-render cancellation.
