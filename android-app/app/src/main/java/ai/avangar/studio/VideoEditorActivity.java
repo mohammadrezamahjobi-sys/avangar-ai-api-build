@@ -203,6 +203,7 @@ public class VideoEditorActivity extends Activity {
             if(vf.containsKey(MediaFormat.KEY_ROTATION)){int rotation=vf.getInteger(MediaFormat.KEY_ROTATION);if(rotation!=0)muxer.setOrientationHint(rotation);}
             muxer.start(); started=true;
             long offsetUs=0;
+            int referenceRotation=readRotationDegrees(inputs.get(0));
             for(int ci=0;ci<inputs.size();ci++){
                 MediaExtractor ex=ci==0?first:openExtractor(inputs.get(ci),extractors,descriptors);
                 int[] map=new int[ex.getTrackCount()]; java.util.Arrays.fill(map,-1);
@@ -216,15 +217,20 @@ public class VideoEditorActivity extends Activity {
                     map[t]=match;used[match]=true;if(mime.startsWith("video/"))videos++;ex.selectTrack(t);
                 }
                 if(videos==0)throw new Exception("کلیپ شماره "+(ci+1)+" جریان ویدئویی ندارد.");
+                for(boolean matched:used)if(!matched)throw new Exception("تعداد یا نوع جریان‌های صوتی/تصویری کلیپ شماره "+(ci+1)+" با کلیپ اول یکسان نیست.");
+                int rotation=readRotationDegrees(inputs.get(ci));
+                if(rotation!=referenceRotation)throw new Exception("زاویه چرخش کلیپ شماره "+(ci+1)+" با کلیپ اول متفاوت است؛ ابتدا جهت ویدئوها را یکسان کن.");
                 long duration=readDurationUs(inputs.get(ci));if(duration<=0)throw new Exception("مدت کلیپ شماره "+(ci+1)+" قابل خواندن نیست.");
                 if(ci>0)ex.seekTo(0,MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                long clipBaseUs=ex.getSampleTime();
+                if(clipBaseUs<0)throw new Exception("نمونه قابل خواندن در کلیپ شماره "+(ci+1)+" پیدا نشد.");
                 ByteBuffer buffer=ByteBuffer.allocate(16*1024*1024);
                 android.media.MediaCodec.BufferInfo info=new android.media.MediaCodec.BufferInfo();
                 while(true){
                     int track=ex.getSampleTrackIndex();if(track<0)break;
                     long pts=ex.getSampleTime();if(pts<0)break;
                     buffer.clear();int size=ex.readSampleData(buffer,0);if(size<0)break;
-                    info.set(0,size,offsetUs+pts,ex.getSampleFlags());
+                    info.set(0,size,offsetUs+Math.max(0L,pts-clipBaseUs),ex.getSampleFlags());
                     muxer.writeSampleData(muxTracks[map[track]],buffer,info);
                     if(!ex.advance())break;
                 }
@@ -244,8 +250,13 @@ public class VideoEditorActivity extends Activity {
     }
     private boolean sameTrackFormat(MediaFormat a,MediaFormat b){
         String ma=a.getString(MediaFormat.KEY_MIME),mb=b.getString(MediaFormat.KEY_MIME);if(ma==null||!ma.equals(mb))return false;
-        String[] keys={MediaFormat.KEY_WIDTH,MediaFormat.KEY_HEIGHT,MediaFormat.KEY_SAMPLE_RATE,MediaFormat.KEY_CHANNEL_COUNT};
+        String[] keys={MediaFormat.KEY_WIDTH,MediaFormat.KEY_HEIGHT,MediaFormat.KEY_SAMPLE_RATE,MediaFormat.KEY_CHANNEL_COUNT,MediaFormat.KEY_FRAME_RATE,MediaFormat.KEY_PROFILE,MediaFormat.KEY_LEVEL};
         for(String key:keys){if(a.containsKey(key)!=b.containsKey(key))return false;if(a.containsKey(key)&&a.getInteger(key)!=b.getInteger(key))return false;}return true;
+    }
+    private int readRotationDegrees(Uri uri)throws Exception{
+        MediaMetadataRetriever r=new MediaMetadataRetriever();
+        try{r.setDataSource(this,uri);String value=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);return value==null?0:Integer.parseInt(value);}
+        finally{r.release();}
     }
     private long readDurationUs(Uri uri)throws Exception{
         MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(this,uri);String d=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);return d==null?-1:Long.parseLong(d)*1000L;}finally{r.release();}

@@ -1,1 +1,1 @@
-Avangar final build 0.21.0 - include source archive fix
+Avangar final build 0.22.0 - strict clip compatibility and timestamp normalization
