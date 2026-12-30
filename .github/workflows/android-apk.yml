@@ -28,7 +28,7 @@ jobs:
         working-directory: android-app
         run: gradle --no-daemon assembleDebug
       - name: Package complete source ZIP
-        run: zip -r avangar-source-0.20.0.zip . -x '.git/*' '*/build/*' '.gradle/*' '*/.gradle/*'
+        run: zip -r avangar-source-0.21.0.zip . -x '.git/*' '*/build/*' '.gradle/*' '*/.gradle/*'
       - name: Upload APK and source artifacts
         uses: actions/upload-artifact@v4
         with:

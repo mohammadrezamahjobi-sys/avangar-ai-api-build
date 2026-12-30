@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.ClipData;
 import android.graphics.Color;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
@@ -27,13 +28,19 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class VideoEditorActivity extends Activity {
     private static final int PICK_VIDEO = 5101;
+    private static final int PICK_CLIPS = 5102;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private Uri selectedVideo;
+    private final ArrayList<Uri> selectedClips = new ArrayList<>();
+    private TextView clipsInfo;
+    private Button joinButton;
     private TextView status;
     private EditText startField, endField;
     private Button exportButton, setStartButton, setEndButton;
@@ -61,6 +68,21 @@ public class VideoEditorActivity extends Activity {
             startActivityForResult(i,PICK_VIDEO);
         });
         page.addView(choose);
+        Button chooseClips = button("انتخاب چند ویدئو برای ساخت یک کلیپ");
+        chooseClips.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("video/*");
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            startActivityForResult(i, PICK_CLIPS);
+        });
+        page.addView(chooseClips);
+        clipsInfo = label("هنوز کلیپی برای ادغام انتخاب نشده است.",13,0xFFB8BBCB,false);
+        page.addView(clipsInfo);
+        joinButton = button("ادغام کلیپ‌های انتخاب‌شده و ذخیره MP4");
+        joinButton.setOnClickListener(v -> joinSelectedClips());
+        joinButton.setEnabled(false);
+        page.addView(joinButton);
         mediaInfo = label("اطلاعات ویدئو پس از انتخاب نمایش داده می‌شود.",13,0xFFB8BBCB,false);
         page.addView(mediaInfo);
         preview = new VideoView(this);
@@ -130,6 +152,103 @@ public class VideoEditorActivity extends Activity {
                 exportButton.setEnabled(true);
             });
         });
+    }
+
+ 
+    private void addSelectedClip(Uri uri, Intent data) {
+        if (uri == null || selectedClips.contains(uri)) return;
+        try { getContentResolver().takePersistableUriPermission(uri, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+        selectedClips.add(uri);
+    }
+    private void joinSelectedClips() {
+        if (selectedClips.size() < 2) { status.setText("برای ادغام، حداقل دو ویدئو انتخاب کن."); return; }
+        final ArrayList<Uri> inputs = new ArrayList<>(selectedClips);
+        joinButton.setEnabled(false); exportButton.setEnabled(false);
+        status.setText("در حال بررسی سازگاری و ادغام کلیپ‌ها...");
+        worker.execute(() -> {
+            String result;
+            try {
+                File output = new File(getCacheDir(), "avangar_join_" + System.currentTimeMillis() + ".mp4");
+                concatenate(inputs, output);
+                Uri saved = publish(output); output.delete();
+                result = "ادغام با موفقیت ذخیره شد: " + saved;
+            } catch (Exception e) {
+                result = "ادغام انجام نشد: " + (e.getMessage()==null ? e.getClass().getSimpleName() : e.getMessage());
+            }
+            final String message = result;
+            runOnUiThread(() -> { status.setText(message); joinButton.setEnabled(selectedClips.size() >= 2); exportButton.setEnabled(true); });
+        });
+    }
+    private void concatenate(List<Uri> inputs, File destination) throws Exception {
+        MediaMuxer muxer = null; boolean started = false;
+        ArrayList<MediaExtractor> extractors = new ArrayList<>();
+        ArrayList<ParcelFileDescriptor> descriptors = new ArrayList<>();
+        try {
+            MediaExtractor first = openExtractor(inputs.get(0), extractors, descriptors);
+            int firstVideo = -1;
+            ArrayList<Integer> firstTracks = new ArrayList<>();
+            ArrayList<MediaFormat> referenceFormats = new ArrayList<>();
+            for (int i=0;i<first.getTrackCount();i++) {
+                MediaFormat fmt=first.getTrackFormat(i); String mime=fmt.getString(MediaFormat.KEY_MIME);
+                if (mime!=null && (mime.startsWith("video/") || mime.startsWith("audio/"))) {
+                    if (mime.startsWith("video/") && firstVideo<0) firstVideo=i;
+                    firstTracks.add(i); referenceFormats.add(fmt);
+                }
+            }
+            if (firstVideo<0) throw new Exception("کلیپ اول جریان ویدئویی معتبر ندارد.");
+            muxer=new MediaMuxer(destination.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            int[] muxTracks=new int[firstTracks.size()];
+            for(int i=0;i<firstTracks.size();i++) muxTracks[i]=muxer.addTrack(referenceFormats.get(i));
+            MediaFormat vf=first.getTrackFormat(firstVideo);
+            if(vf.containsKey(MediaFormat.KEY_ROTATION)){int rotation=vf.getInteger(MediaFormat.KEY_ROTATION);if(rotation!=0)muxer.setOrientationHint(rotation);}
+            muxer.start(); started=true;
+            long offsetUs=0;
+            for(int ci=0;ci<inputs.size();ci++){
+                MediaExtractor ex=ci==0?first:openExtractor(inputs.get(ci),extractors,descriptors);
+                int[] map=new int[ex.getTrackCount()]; java.util.Arrays.fill(map,-1);
+                boolean[] used=new boolean[referenceFormats.size()]; int videos=0;
+                for(int t=0;t<ex.getTrackCount();t++){
+                    MediaFormat candidate=ex.getTrackFormat(t); String mime=candidate.getString(MediaFormat.KEY_MIME);
+                    if(mime==null || !(mime.startsWith("video/")||mime.startsWith("audio/")))continue;
+                    int match=-1;
+                    for(int r=0;r<referenceFormats.size();r++)if(!used[r]&&sameTrackFormat(referenceFormats.get(r),candidate)){match=r;break;}
+                    if(match<0)throw new Exception("قالب صوت/تصویر کلیپ شماره "+(ci+1)+" با کلیپ اول سازگار نیست؛ کدک و مشخصات اصلی باید یکسان باشند.");
+                    map[t]=match;used[match]=true;if(mime.startsWith("video/"))videos++;ex.selectTrack(t);
+                }
+                if(videos==0)throw new Exception("کلیپ شماره "+(ci+1)+" جریان ویدئویی ندارد.");
+                long duration=readDurationUs(inputs.get(ci));if(duration<=0)throw new Exception("مدت کلیپ شماره "+(ci+1)+" قابل خواندن نیست.");
+                if(ci>0)ex.seekTo(0,MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                ByteBuffer buffer=ByteBuffer.allocate(16*1024*1024);
+                android.media.MediaCodec.BufferInfo info=new android.media.MediaCodec.BufferInfo();
+                while(true){
+                    int track=ex.getSampleTrackIndex();if(track<0)break;
+                    long pts=ex.getSampleTime();if(pts<0)break;
+                    buffer.clear();int size=ex.readSampleData(buffer,0);if(size<0)break;
+                    info.set(0,size,offsetUs+pts,ex.getSampleFlags());
+                    muxer.writeSampleData(muxTracks[map[track]],buffer,info);
+                    if(!ex.advance())break;
+                }
+                offsetUs+=duration;
+                for(int t=0;t<map.length;t++)if(map[t]>=0)try{ex.unselectTrack(t);}catch(Exception ignored){}
+            }
+            if(destination.length()<1024)throw new Exception("فایل خروجی خالی است.");
+        } finally {
+            if(muxer!=null){try{if(started)muxer.stop();}catch(Exception ignored){}try{muxer.release();}catch(Exception ignored){}}
+            for(MediaExtractor ex:extractors)try{ex.release();}catch(Exception ignored){}
+            for(ParcelFileDescriptor d:descriptors)try{d.close();}catch(Exception ignored){}
+        }
+    }
+    private MediaExtractor openExtractor(Uri uri,ArrayList<MediaExtractor> extractors,ArrayList<ParcelFileDescriptor> descriptors)throws Exception{
+        ParcelFileDescriptor pfd=getContentResolver().openFileDescriptor(uri,"r");if(pfd==null)throw new Exception("یکی از فایل‌های انتخاب‌شده باز نشد.");
+        descriptors.add(pfd);MediaExtractor ex=new MediaExtractor();ex.setDataSource(pfd.getFileDescriptor());extractors.add(ex);return ex;
+    }
+    private boolean sameTrackFormat(MediaFormat a,MediaFormat b){
+        String ma=a.getString(MediaFormat.KEY_MIME),mb=b.getString(MediaFormat.KEY_MIME);if(ma==null||!ma.equals(mb))return false;
+        String[] keys={MediaFormat.KEY_WIDTH,MediaFormat.KEY_HEIGHT,MediaFormat.KEY_SAMPLE_RATE,MediaFormat.KEY_CHANNEL_COUNT};
+        for(String key:keys){if(a.containsKey(key)!=b.containsKey(key))return false;if(a.containsKey(key)&&a.getInteger(key)!=b.getInteger(key))return false;}return true;
+    }
+    private long readDurationUs(Uri uri)throws Exception{
+        MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(this,uri);String d=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);return d==null?-1:Long.parseLong(d)*1000L;}finally{r.release();}
     }
 
     private void trim(Uri source, File destination, double startSeconds, double endSeconds) throws Exception {
@@ -243,6 +362,15 @@ public class VideoEditorActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
+        if (requestCode==PICK_CLIPS && resultCode==RESULT_OK && data!=null) {
+            selectedClips.clear();
+            ClipData clipData = data.getClipData();
+            if (clipData != null) {
+                for (int i=0;i<clipData.getItemCount();i++) addSelectedClip(clipData.getItemAt(i).getUri(), data);
+            } else if (data.getData()!=null) addSelectedClip(data.getData(), data);
+            clipsInfo.setText(selectedClips.size()+" کلیپ انتخاب شده است. ترتیب ادغام مطابق ترتیب انتخاب است.");
+            joinButton.setEnabled(selectedClips.size() >= 2);
+        }
         if (requestCode==PICK_VIDEO && resultCode==RESULT_OK && data!=null) {
             selectedVideo=data.getData();
             if (selectedVideo!=null) {
