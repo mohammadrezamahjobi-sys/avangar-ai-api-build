@@ -62,7 +62,11 @@ public class MainActivity extends Activity {
         imageEditor.setText("باز کردن ویرایشگر واقعی تصویر");
         imageEditor.setOnClickListener(v -> startActivity(new Intent(this, ImageEditorActivity.class)));
         page.addView(imageEditor);
-        addModule(page, "▣   تدوین ویدئو", "زیرساخت اتصال آماده توسعه؛ موتور ویدئو هنوز نصب نشده");
+        addModule(page, "▣   تدوین ویدئو", "برش واقعی فایل MP4 روی گوشی و ذخیره در پوشه Movies/Avangar");
+        Button videoEditor = new Button(this);
+        videoEditor.setText("باز کردن تدوینگر ویدئو");
+        videoEditor.setOnClickListener(v -> startActivity(new Intent(this, VideoEditorActivity.class)));
+        page.addView(videoEditor);
         addSpace(page, 14);
         page.addView(text("ساخت موسیقی", 19, Color.WHITE, true));
         title = edit("نام قطعه", "Avangar composition");
@@ -86,7 +90,7 @@ public class MainActivity extends Activity {
         check.setText("بررسی اتصال سرور");
         check.setOnClickListener(v -> checkServer());
         page.addView(check);
-        status = text("نسخه 0.8.0؛ آهنگ‌سازی ابری و ویرایش تصویر داخلی.", 12, 0xFFB8BBCB, false);
+        status = text("نسخه 0.9.0؛ آهنگ‌سازی ابری، ویرایش تصویر و برش ویدئو.", 12, 0xFFB8BBCB, false);
         page.addView(status);
         setContentView(scroll);
     }
