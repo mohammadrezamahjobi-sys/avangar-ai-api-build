@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
         addSpace(page, 18);
         addModule(page, "♫   آهنگ‌سازی", "تنظیم چندلایه: ملودی، هارمونی، بیس و ریتم؛ خروجی استریو WAV");
         addModule(page, "◉   صدای شخصی", "دریافت نمونه صوتی با رضایت صاحب صدا؛ مدل خوانندگی هنوز نصب نشده");
-        addModule(page, "▧   ویرایش تصویر", "ویرایشگر داخلی: سیاه‌وسفید، سپیا، روشنایی، کنتراست و ذخیره در گوشی");
+        addModule(page, "▧   ویرایش تصویر", "ویرایش حرفه‌ای پایه: نوردهی، کنتراست، اشباع، گرمی رنگ، چرخش، قرینه‌سازی و برش کادر");
         Button imageEditor = new Button(this);
         imageEditor.setText("باز کردن ویرایشگر واقعی تصویر");
         imageEditor.setOnClickListener(v -> startActivity(new Intent(this, ImageEditorActivity.class)));
@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
         capabilities.setText("نمایش قابلیت‌های واقعی سرور");
         capabilities.setOnClickListener(v -> checkCapabilities());
         page.addView(capabilities);
-        status = text("نسخه 0.10.1؛ آهنگ‌سازی ابری، ویرایش تصویر و برش ویدئو.", 12, 0xFFB8BBCB, false);
+        status = text("نسخه 0.11.0؛ آهنگ‌سازی ابری، اصلاح رنگ و کادر تصویر، و برش ویدئو.", 12, 0xFFB8BBCB, false);
         page.addView(status);
         setContentView(scroll);
     }
