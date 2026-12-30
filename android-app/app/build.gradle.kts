@@ -3,7 +3,7 @@ plugins { id("com.android.application") }
 android {
     buildFeatures { buildConfig = true }
     namespace = "ai.avangar.studio"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "ai.avangar.studio"
         minSdk = 23

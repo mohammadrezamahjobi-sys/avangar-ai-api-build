@@ -1,1 +1,1 @@
-Avangar final build 0.23.0 - Media3 background audio mixer
+Avangar 0.23.0 build fix - Media3 requires compileSdk 36
