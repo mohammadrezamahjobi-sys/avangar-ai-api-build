@@ -103,8 +103,8 @@ public class MainActivity extends Activity {
                     String line; while ((line = reader.readLine()) != null) body.append(line);
                 }
                 String response = body.toString();
-                healthy = code == 200 && response.contains("\\\"ok\\\":true") && response.contains("avangar-api");
-                result = healthy ? "اتصال موفق؛ سرور آوانگار فعال است.\\n" + response : "پاسخ سرور قابل تأیید نیست (HTTP " + code + "): " + response;
+                healthy = code == 200 && response.contains("\\"ok\\":true") && response.contains("avangar-api");
+                result = healthy ? "اتصال موفق؛ سرور آوانگار فعال است.\n" + response : "پاسخ سرور قابل تأیید نیست (HTTP " + code + "): " + response;
             } catch (Exception e) {
                 result = "اتصال ناموفق: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : " - " + e.getMessage());
             } finally { if (connection != null) connection.disconnect(); }
