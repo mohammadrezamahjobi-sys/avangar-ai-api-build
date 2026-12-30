@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: avangar-ai-api
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: avangar-audio-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: AVANGAR_API_KEY
+        generateValue: true
+      - key: AVANGAR_DATA_DIR
+        value: /var/data
