@@ -1,1 +1,1 @@
-Avangar 0.18.0 final artifact-path correction trigger.
+Avangar 0.19.0 final build trigger.
