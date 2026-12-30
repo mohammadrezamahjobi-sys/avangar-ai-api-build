@@ -7,8 +7,8 @@ android {
         applicationId = "ai.avangar.studio"
         minSdk = 23
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.10.1"
+        versionCode = 12
+        versionName = "0.11.0"
     }
 }
 
