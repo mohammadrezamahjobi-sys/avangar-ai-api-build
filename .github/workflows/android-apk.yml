@@ -35,6 +35,6 @@ jobs:
           name: avangar-ai-build-and-source
           path: |
             android-app/app/build/outputs/apk/debug/app-debug.apk
-            avangar-source-0.20.0.zip
+            avangar-source-0.21.0.zip
           if-no-files-found: error
           retention-days: 14
