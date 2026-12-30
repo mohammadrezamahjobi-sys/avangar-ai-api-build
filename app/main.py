@@ -4,7 +4,7 @@ import wave
 import struct
 import secrets
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,7 +22,7 @@ ALLOWED_TYPES = {"audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp4", "audio/a
 
 app = FastAPI(title="Avangar AI API", version=APP_VERSION)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False,
-                   allow_methods=["GET", "POST"], allow_headers=["*"])
+                   allow_methods=["GET", "POST", "DELETE"], allow_headers=["*"])
 
 
 def require_api_key(key):
@@ -250,3 +250,24 @@ async def upload_audio_sample(file: UploadFile = File(...), consent: bool = Fals
         await file.close()
     return {"sample_id": sample_id, "status": "stored", "bytes": size,
             "message": "Audio stored. Voice training/conversion is not implemented yet."}
+
+
+@app.delete("/v1/audio/samples/{sample_id}")
+def delete_audio_sample(sample_id: str, x_api_key: str | None = Header(default=None)):
+    """Delete one previously uploaded voice sample using the same API key."""
+    require_api_key(x_api_key)
+    try:
+        safe_id = str(UUID(sample_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid sample id.")
+    matches = list(AUDIO_DIR.glob(f"{safe_id}.*"))
+    if not matches:
+        raise HTTPException(status_code=404, detail="Audio sample not found.")
+    removed = 0
+    for target in matches:
+        if target.is_file():
+            target.unlink()
+            removed += 1
+    if not removed:
+        raise HTTPException(status_code=404, detail="Audio sample not found.")
+    return {"sample_id": safe_id, "status": "deleted"}

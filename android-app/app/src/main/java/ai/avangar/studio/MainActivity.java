@@ -47,7 +47,8 @@ public class MainActivity extends Activity {
     private Spinner style;
     private EditText bpm, duration, title, voiceApiKey;
     private CheckBox voiceConsent;
-    private Button recordVoiceButton, stopVoiceButton, playVoiceButton, uploadVoiceButton;
+    private Button recordVoiceButton, stopVoiceButton, playVoiceButton, uploadVoiceButton, deleteLocalVoiceButton, deleteRemoteVoiceButton;
+    private String voiceSampleId = null;
     private MediaRecorder voiceRecorder;
     private MediaPlayer voicePlayer;
     private File voiceSampleFile;
@@ -144,7 +145,17 @@ public class MainActivity extends Activity {
         uploadVoiceButton.setEnabled(false);
         uploadVoiceButton.setOnClickListener(v -> uploadVoiceSample());
         page.addView(uploadVoiceButton);
-        page.addView(text("نمونه ابتدا فقط در فضای اختصاصی برنامه ذخیره می‌شود. ارسال، اختیاری و فقط با کلید API و تأیید رضایت انجام می‌شود. سرویس فعلی فایل را دریافت می‌کند اما هنوز مدل شبیه‌سازی یا خوانندگی ندارد.", 12, 0xFFFFC078, false));
+        deleteLocalVoiceButton = new Button(this);
+        deleteLocalVoiceButton.setText("حذف نمونه ضبط‌شده از گوشی");
+        deleteLocalVoiceButton.setEnabled(false);
+        deleteLocalVoiceButton.setOnClickListener(v -> deleteLocalVoiceSample());
+        page.addView(deleteLocalVoiceButton);
+        deleteRemoteVoiceButton = new Button(this);
+        deleteRemoteVoiceButton.setText("حذف نمونه ارسال‌شده از سرور");
+        deleteRemoteVoiceButton.setEnabled(false);
+        deleteRemoteVoiceButton.setOnClickListener(v -> deleteRemoteVoiceSample());
+        page.addView(deleteRemoteVoiceButton);
+        page.addView(text("نمونه ابتدا فقط در فضای اختصاصی برنامه ذخیره می‌شود. ارسال، اختیاری و فقط با کلید API و تأیید رضایت انجام می‌شود. امکان حذف نسخه محلی و نسخه ارسال‌شده نیز جداگانه وجود دارد. سرویس فعلی فایل را دریافت می‌کند اما هنوز مدل شبیه‌سازی یا خوانندگی ندارد.", 12, 0xFFFFC078, false));
     }
 
     private void startVoiceRecording() {
@@ -181,6 +192,7 @@ public class MainActivity extends Activity {
             stopVoiceButton.setEnabled(true);
             playVoiceButton.setEnabled(false);
             uploadVoiceButton.setEnabled(false);
+            deleteLocalVoiceButton.setEnabled(false);
             status.setText("ضبط در حال انجام است؛ برای پایان، دکمه پایان ضبط را بزن.");
             status.setTextColor(CYAN);
         } catch (Exception e) {
@@ -208,10 +220,74 @@ public class MainActivity extends Activity {
         }
         playVoiceButton.setEnabled(saved);
         uploadVoiceButton.setEnabled(saved);
+        deleteLocalVoiceButton.setEnabled(saved);
         if (saved) {
             status.setText("نمونه صدا ذخیره شد (" + (voiceSampleFile.length() / 1024) + " کیلوبایت). می‌توانی آن را بازشنوی یا با کلید API ارسال کنی.");
             status.setTextColor(CYAN);
         }
+    }
+
+    private void deleteLocalVoiceSample() {
+        releaseVoicePlayer();
+        if (voiceSampleFile == null || !voiceSampleFile.isFile()) {
+            status.setText("نمونه محلی برای حذف وجود ندارد.");
+            deleteLocalVoiceButton.setEnabled(false);
+            return;
+        }
+        boolean deleted = voiceSampleFile.delete();
+        if (deleted) {
+            voiceSampleFile = null;
+            playVoiceButton.setEnabled(false);
+            uploadVoiceButton.setEnabled(false);
+            deleteLocalVoiceButton.setEnabled(false);
+            status.setText(voiceSampleId == null
+                ? "نمونه ضبط‌شده از گوشی حذف شد."
+                : "نسخه محلی حذف شد؛ نسخه سرور جداگانه باقی است و با دکمه حذف سرور پاک می‌شود.");
+        } else {
+            status.setText("حذف فایل محلی ناموفق بود.");
+        }
+    }
+
+    private void deleteRemoteVoiceSample() {
+        if (voiceSampleId == null || voiceSampleId.isEmpty()) {
+            status.setText("شناسه نمونه‌ای برای حذف از سرور وجود ندارد.");
+            return;
+        }
+        final String apiKey = voiceApiKey.getText().toString().trim();
+        if (apiKey.isEmpty()) {
+            status.setText("برای حذف نسخه سرور، کلید API را وارد کن.");
+            return;
+        }
+        deleteRemoteVoiceButton.setEnabled(false);
+        status.setText("در حال حذف نمونه از سرور...");
+        network.execute(() -> {
+            HttpURLConnection c = null;
+            String message;
+            boolean ok = false;
+            try {
+                c = (HttpURLConnection) new URL(API_BASE_URL + "/v1/audio/samples/" + voiceSampleId).openConnection();
+                c.setRequestMethod("DELETE");
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(30000);
+                c.setRequestProperty("X-API-Key", apiKey);
+                String body = readBody(c);
+                if (c.getResponseCode() < 200 || c.getResponseCode() >= 300) throw new Exception(body);
+                message = "نمونه صدای ارسال‌شده از سرور حذف شد.";
+                ok = true;
+            } catch (Exception e) {
+                message = "حذف از سرور ناموفق بود: " + e.getMessage();
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final boolean success = ok;
+            final String result = message;
+            runOnUiThread(() -> {
+                if (success) voiceSampleId = null;
+                deleteRemoteVoiceButton.setEnabled(voiceSampleId != null);
+                status.setText(result);
+                status.setTextColor(success ? CYAN : 0xFFFF8A80);
+            });
+        });
     }
 
     private void releaseVoiceRecorder() {
@@ -282,6 +358,7 @@ public class MainActivity extends Activity {
         network.execute(() -> {
             HttpURLConnection c = null;
             String message;
+            String uploadedId = null;
             boolean ok = false;
             try {
                 String boundary = "----AvangarVoice" + System.currentTimeMillis();
@@ -307,7 +384,8 @@ public class MainActivity extends Activity {
                 String body = readBody(c);
                 if (c.getResponseCode() < 200 || c.getResponseCode() >= 300) throw new Exception(body);
                 JSONObject response = new JSONObject(body);
-                message = "نمونه با موفقیت دریافت شد. شناسه: " + response.optString("sample_id", "ثبت شد")
+                uploadedId = response.optString("sample_id", "");
+                message = "نمونه با موفقیت دریافت شد. شناسه: " + (uploadedId.isEmpty() ? "ثبت شد" : uploadedId)
                     + "\nتوجه: سرور فقط فایل را ذخیره می‌کند؛ مدل تبدیل صدا/خوانندگی هنوز فعال نیست.";
                 ok = true;
             } catch (Exception e) {
@@ -317,7 +395,12 @@ public class MainActivity extends Activity {
             }
             final boolean success = ok;
             final String result = message;
+            final String remoteId = uploadedId;
             runOnUiThread(() -> {
+                if (success && remoteId != null && !remoteId.isEmpty()) {
+                    voiceSampleId = remoteId;
+                    deleteRemoteVoiceButton.setEnabled(true);
+                }
                 status.setText(result);
                 status.setTextColor(success ? CYAN : 0xFFFF8A80);
                 uploadVoiceButton.setEnabled(voiceSampleFile != null && voiceSampleFile.isFile());
