@@ -15,6 +15,7 @@ import android.net.Uri;
 import android.provider.MediaStore;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -37,6 +38,8 @@ public class ImageEditorActivity extends Activity {
     private boolean flipHorizontal = false;
     private float cropRatio = 0f; // 0 means original aspect ratio
     private boolean rendering = false;
+    private EditText watermarkInput;
+    private String overlayText = "";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -85,6 +88,17 @@ public class ImageEditorActivity extends Activity {
         addAction(page,"سیاه و سفید",() -> { saturation=0; saturationLabel.setText("اشباع رنگ: ۰٪"); render(); });
         addAction(page,"سپیا",() -> applyPreset("sepia"));
         addAction(page,"روشن و شفاف",() -> { exposure=18; contrast=115; saturation=112; updateLabels(); render(); });
+
+        page.addView(label("نوشته و واترمارک",18,Color.WHITE,true));
+        watermarkInput = new EditText(this);
+        watermarkInput.setSingleLine(false);
+        watermarkInput.setMinLines(1);
+        watermarkInput.setHint("متن دلخواه یا امضای تصویر");
+        watermarkInput.setTextColor(Color.WHITE);
+        watermarkInput.setHintTextColor(0xFF9297AA);
+        page.addView(watermarkInput,new LinearLayout.LayoutParams(-1,dp(54)));
+        addAction(page,"ثبت نوشته روی تصویر",() -> { overlayText=watermarkInput.getText().toString().trim(); render(); });
+        addAction(page,"حذف نوشته از تصویر",() -> { overlayText=""; watermarkInput.setText(""); render(); });
 
         page.addView(label("چرخش و کادر",18,Color.WHITE,true));
         addAction(page,"چرخش ۹۰ درجه",() -> { rotation=(rotation+90)%360; render(); });
@@ -148,7 +162,8 @@ public class ImageEditorActivity extends Activity {
 
     private void resetEdits() {
         exposure=0; contrast=100; saturation=100; warmth=0;
-        rotation=0; flipHorizontal=false; cropRatio=0f;
+        rotation=0; flipHorizontal=false; cropRatio=0f; overlayText="";
+        if(watermarkInput!=null) watermarkInput.setText("");
         updateLabels(); render();
     }
 
@@ -192,6 +207,21 @@ public class ImageEditorActivity extends Activity {
                 Bitmap cropped=Bitmap.createBitmap(transformed,left,top,cropW,cropH);
                 if(cropped!=transformed) transformed.recycle();
                 transformed=cropped;
+            }
+            if(!overlayText.isEmpty()) {
+                Bitmap withText=Bitmap.createBitmap(transformed.getWidth(),transformed.getHeight(),Bitmap.Config.ARGB_8888);
+                Canvas textCanvas=new Canvas(withText);
+                textCanvas.drawBitmap(transformed,0,0,null);
+                Paint textPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+                textPaint.setColor(Color.WHITE);
+                textPaint.setTextSize(Math.max(28f,transformed.getWidth()*0.045f));
+                textPaint.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD));
+                textPaint.setShadowLayer(4f,2f,2f,Color.BLACK);
+                float x=Math.max(18f,transformed.getWidth()*0.035f);
+                float y=transformed.getHeight()-Math.max(24f,transformed.getHeight()*0.045f);
+                textCanvas.drawText(overlayText,x,y,textPaint);
+                if(transformed!=original) transformed.recycle();
+                transformed=withText;
             }
             replaceEdited(transformed);
             preview.setImageBitmap(edited);
@@ -257,7 +287,8 @@ public class ImageEditorActivity extends Activity {
                 if(original!=null)original.recycle();
                 original=b; edited=b;
                 exposure=0; contrast=100; saturation=100; warmth=0;
-                rotation=0; flipHorizontal=false; cropRatio=0f;
+                rotation=0; flipHorizontal=false; cropRatio=0f; overlayText="";
+                if(watermarkInput!=null) watermarkInput.setText("");
                 updateLabels();
                 preview.setImageBitmap(original);
                 info.setText("تصویر آماده ویرایش است: "+b.getWidth()+" × "+b.getHeight());
