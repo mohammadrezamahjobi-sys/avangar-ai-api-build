@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
     private static final int CYAN = Color.rgb(53, 214, 208);
     private static final String API_BASE_URL = "https://avangar-ai-api.onrender.com";
     private TextView status;
+    private LinearLayout rootPage;
     private Button check, generate;
     private Spinner style;
     private EditText bpm, duration, title;
@@ -42,6 +43,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         ScrollView scroll = new ScrollView(this);
         LinearLayout page = new LinearLayout(this);
+        rootPage = page;
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(20), dp(28), dp(20), dp(24));
         page.setBackgroundColor(BG);
@@ -174,7 +176,7 @@ public class MainActivity extends Activity {
                 if (url != null) {
                     Button download = new Button(this); download.setText("باز کردن / دریافت فایل WAV");
                     download.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
-                    ((LinearLayout)((ScrollView)findViewById(android.R.id.content).getRootView()).getChildAt(0)).addView(download);
+                    rootPage.addView(download);
                 }
             });
         });
