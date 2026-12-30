@@ -36,8 +36,13 @@ import java.util.concurrent.Executors;
 public class VideoEditorActivity extends Activity {
     private static final int PICK_VIDEO = 5101;
     private static final int PICK_CLIPS = 5102;
+    private static final int PICK_MUSIC = 5103;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private Uri selectedVideo;
+    private Uri selectedMusic;
+    private TextView musicInfo;
+    private EditText originalVolumeField, musicVolumeField, musicOffsetField;
+    private Button mixButton;
     private final ArrayList<Uri> selectedClips = new ArrayList<>();
     private TextView clipsInfo;
     private Button joinButton;
@@ -83,6 +88,31 @@ public class VideoEditorActivity extends Activity {
         joinButton.setOnClickListener(v -> joinSelectedClips());
         joinButton.setEnabled(false);
         page.addView(joinButton);
+        page.addView(label("میکس موسیقی پس‌زمینه با ویدئو",18,Color.WHITE,true));
+        page.addView(label("صدای اصلی و موسیقی جداگانه تنظیم می‌شوند و در خروجی MP4 واقعاً با هم ترکیب می‌شوند.",13,0xFFB8BBCB,false));
+        Button chooseMusic = button("انتخاب موسیقی از گوشی");
+        chooseMusic.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("audio/*");
+            startActivityForResult(i, PICK_MUSIC);
+        });
+        page.addView(chooseMusic);
+        musicInfo = label("هنوز موسیقی پس‌زمینه‌ای انتخاب نشده است.",13,0xFFB8BBCB,false);
+        page.addView(musicInfo);
+        page.addView(label("بلندی صدای اصلی ویدئو (درصد)",14,Color.WHITE,true));
+        originalVolumeField = field("100");
+        page.addView(originalVolumeField);
+        page.addView(label("بلندی موسیقی پس‌زمینه (درصد)",14,Color.WHITE,true));
+        musicVolumeField = field("35");
+        page.addView(musicVolumeField);
+        page.addView(label("شروع پخش موسیقی از چند ثانیه بعد",14,Color.WHITE,true));
+        musicOffsetField = field("0");
+        page.addView(musicOffsetField);
+        mixButton = button("میکس و ذخیره ویدئوی نهایی");
+        mixButton.setEnabled(false);
+        mixButton.setOnClickListener(v -> mixBackgroundMusic());
+        page.addView(mixButton);
         mediaInfo = label("اطلاعات ویدئو پس از انتخاب نمایش داده می‌شود.",13,0xFFB8BBCB,false);
         page.addView(mediaInfo);
         preview = new VideoView(this);
@@ -155,6 +185,107 @@ public class VideoEditorActivity extends Activity {
     }
 
  
+
+    private void mixBackgroundMusic() {
+        if (selectedVideo == null || selectedMusic == null) {
+            status.setText("ابتدا یک ویدئو و یک فایل موسیقی انتخاب کن."); return;
+        }
+        final int originalVolume, musicVolume;
+        final double offsetSeconds;
+        try {
+            originalVolume = Integer.parseInt(originalVolumeField.getText().toString().trim());
+            musicVolume = Integer.parseInt(musicVolumeField.getText().toString().trim());
+            offsetSeconds = Double.parseDouble(musicOffsetField.getText().toString().trim());
+        } catch (Exception e) { status.setText("درصد صدا و زمان شروع موسیقی باید عدد معتبر باشند."); return; }
+        if (originalVolume < 0 || originalVolume > 100 || musicVolume < 0 || musicVolume > 100
+                || offsetSeconds < 0 || offsetSeconds > 3600
+                || (selectedDurationMs > 0 && offsetSeconds * 1000 >= selectedDurationMs)) {
+            status.setText("درصد صدا باید بین صفر تا ۱۰۰ و زمان شروع موسیقی داخل مدت ویدئو باشد."); return;
+        }
+        final Uri videoUri = selectedVideo, musicUri = selectedMusic;
+        final long musicOffsetUs = (long)(offsetSeconds * 1000000L);
+        mixButton.setEnabled(false); exportButton.setEnabled(false); joinButton.setEnabled(false);
+        status.setText("در حال میکس واقعی صدا و رندر MP4؛ بسته به طول ویدئو ممکن است زمان ببرد...");
+        final File output = new File(getCacheDir(), "avangar_mix_" + System.currentTimeMillis() + ".mp4");
+        try {
+            androidx.media3.common.MediaItem videoItem = androidx.media3.common.MediaItem.fromUri(videoUri);
+            androidx.media3.transformer.EditedMediaItem editedVideo =
+                    new androidx.media3.transformer.EditedMediaItem.Builder(videoItem)
+                            .setEffects(new androidx.media3.transformer.Effects(
+                                    java.util.Collections.singletonList(createGainProcessor(originalVolume / 100f)),
+                                    java.util.Collections.emptyList())).build();
+            androidx.media3.transformer.EditedMediaItemSequence videoSequence =
+                    androidx.media3.transformer.EditedMediaItemSequence.withAudioAndVideoFrom(
+                            java.util.Collections.singletonList(editedVideo));
+            androidx.media3.common.MediaItem musicItem = androidx.media3.common.MediaItem.fromUri(musicUri);
+            androidx.media3.transformer.EditedMediaItem editedMusic =
+                    new androidx.media3.transformer.EditedMediaItem.Builder(musicItem)
+                            .setRemoveVideo(true)
+                            .setEffects(new androidx.media3.transformer.Effects(
+                                    java.util.Collections.singletonList(createGainProcessor(musicVolume / 100f)),
+                                    java.util.Collections.emptyList())).build();
+            java.util.Set<Integer> audioTrack = java.util.Collections.singleton(androidx.media3.common.C.TRACK_TYPE_AUDIO);
+            androidx.media3.transformer.EditedMediaItemSequence.Builder musicBuilder =
+                    new androidx.media3.transformer.EditedMediaItemSequence.Builder(audioTrack);
+            if (musicOffsetUs > 0) musicBuilder.addGap(musicOffsetUs);
+            androidx.media3.transformer.EditedMediaItemSequence musicSequence = musicBuilder.addItem(editedMusic).build();
+            androidx.media3.transformer.Composition composition =
+                    new androidx.media3.transformer.Composition.Builder(videoSequence, musicSequence).build();
+            androidx.media3.transformer.Transformer transformer =
+                    new androidx.media3.transformer.Transformer.Builder(this)
+                            .addListener(new androidx.media3.transformer.Transformer.Listener() {
+                                @Override public void onCompleted(
+                                        androidx.media3.transformer.Composition finishedComposition,
+                                        androidx.media3.transformer.ExportResult exportResult) {
+                                    worker.execute(() -> {
+                                        String message;
+                                        try {
+                                            if (!output.isFile() || output.length() < 1024) throw new Exception("فایل خروجی معتبر ساخته نشد.");
+                                            Uri saved = publish(output);
+                                            message = "میکس ویدئو با موفقیت رندر و ذخیره شد: " + saved
+                                                    + "\nحجم خروجی: " + (exportResult.fileSize / 1024) + " کیلوبایت";
+                                        } catch (Exception e) { message = "رندر تمام شد اما ذخیره خروجی ناموفق بود: " + e.getMessage(); }
+                                        finally { output.delete(); }
+                                        final String result = message;
+                                        runOnUiThread(() -> {
+                                            status.setText(result); status.setTextColor(0xFF55D6C2);
+                                            mixButton.setEnabled(selectedVideo != null && selectedMusic != null);
+                                            exportButton.setEnabled(true); joinButton.setEnabled(selectedClips.size() >= 2);
+                                        });
+                                    });
+                                }
+                                @Override public void onError(
+                                        androidx.media3.transformer.Composition failedComposition,
+                                        androidx.media3.transformer.ExportResult exportResult,
+                                        androidx.media3.transformer.ExportException exception) {
+                                    output.delete();
+                                    status.setText("میکس انجام نشد: " + (exception.getMessage() == null
+                                            ? exception.getErrorCodeName() : exception.getMessage()));
+                                    status.setTextColor(0xFFFF8A80);
+                                    mixButton.setEnabled(selectedVideo != null && selectedMusic != null);
+                                    exportButton.setEnabled(true); joinButton.setEnabled(selectedClips.size() >= 2);
+                                }
+                            }).build();
+            transformer.start(composition, output.getAbsolutePath());
+        } catch (Exception e) {
+            output.delete();
+            status.setText("شروع میکس ناموفق بود: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            status.setTextColor(0xFFFF8A80);
+            mixButton.setEnabled(selectedVideo != null && selectedMusic != null);
+            exportButton.setEnabled(true); joinButton.setEnabled(selectedClips.size() >= 2);
+        }
+    }
+
+    private androidx.media3.common.audio.GainProcessor createGainProcessor(final float gain) {
+        return new androidx.media3.common.audio.GainProcessor(
+                new androidx.media3.common.audio.GainProcessor.GainProvider() {
+                    @Override public float getGainFactorAtSamplePosition(long samplePosition, int sampleRate) { return gain; }
+                    @Override public long isUnityUntil(long samplePosition, int sampleRate) {
+                        return gain == 1f ? androidx.media3.common.C.TIME_END_OF_SOURCE : androidx.media3.common.C.TIME_UNSET;
+                    }
+                });
+    }
+
     private void addSelectedClip(Uri uri, Intent data) {
         if (uri == null || selectedClips.contains(uri)) return;
         try { getContentResolver().takePersistableUriPermission(uri, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
@@ -382,6 +513,16 @@ public class VideoEditorActivity extends Activity {
             clipsInfo.setText(selectedClips.size()+" کلیپ انتخاب شده است. ترتیب ادغام مطابق ترتیب انتخاب است.");
             joinButton.setEnabled(selectedClips.size() >= 2);
         }
+        if (requestCode==PICK_MUSIC && resultCode==RESULT_OK && data!=null) {
+            selectedMusic = data.getData();
+            if (selectedMusic != null) {
+                try { getContentResolver().takePersistableUriPermission(selectedMusic,
+                        data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+                musicInfo.setText("موسیقی پس‌زمینه انتخاب شد: " + selectedMusic.getLastPathSegment());
+                if (mixButton != null) mixButton.setEnabled(selectedVideo != null);
+                status.setText("موسیقی انتخاب شد. درصد صدای اصلی، موسیقی و زمان شروع را تنظیم کن.");
+            }
+        }
         if (requestCode==PICK_VIDEO && resultCode==RESULT_OK && data!=null) {
             selectedVideo=data.getData();
             if (selectedVideo!=null) {
@@ -389,6 +530,7 @@ public class VideoEditorActivity extends Activity {
                 selectedDurationMs = -1;
                 status.setText("ویدئو انتخاب شد؛ در حال خواندن مشخصات و آماده‌سازی پیش‌نمایش...");
                 preview.setVideoURI(selectedVideo);
+                if (mixButton != null) mixButton.setEnabled(selectedMusic != null);
                 preview.setOnPreparedListener(player -> {
                     selectedDurationMs = player.getDuration();
                     int seconds = (int)Math.ceil(selectedDurationMs / 1000.0);
