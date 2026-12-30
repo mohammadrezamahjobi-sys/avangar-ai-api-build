@@ -3,7 +3,7 @@ plugins { id("com.android.application") }
 android {
     buildFeatures { buildConfig = true }
     namespace = "ai.avangar.studio"
-    compileSdk = 36
+    compileSdk = 35
     defaultConfig {
         applicationId = "ai.avangar.studio"
         minSdk = 23
@@ -18,7 +18,7 @@ android {
 }
 
 dependencies {
-    implementation("androidx.media3:media3-transformer:1.11.2")
-    implementation("androidx.media3:media3-effect:1.11.2")
-    implementation("androidx.media3:media3-common:1.11.2")
+    implementation("androidx.media3:media3-transformer:1.10.1")
+    implementation("androidx.media3:media3-effect:1.10.1")
+    implementation("androidx.media3:media3-common:1.10.1")
 }
