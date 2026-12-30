@@ -2,6 +2,9 @@ name: Build Avangar Android APK
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/final-build.trigger"
 
 permissions:
   contents: read
