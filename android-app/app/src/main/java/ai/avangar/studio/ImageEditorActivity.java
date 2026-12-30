@@ -31,10 +31,13 @@ import java.util.Locale;
 public class ImageEditorActivity extends Activity {
     private static final int PICK_IMAGE = 4101;
     private ImageView preview;
-    private TextView info, exposureLabel, contrastLabel, saturationLabel, warmthLabel, shadowsLabel, highlightsLabel;
+    private TextView info, exposureLabel, contrastLabel, saturationLabel, warmthLabel, shadowsLabel, highlightsLabel, straightenLabel, vignetteLabel;
     private Bitmap original, edited;
     private int exposure = 0, contrast = 100, saturation = 100, warmth = 0, shadows = 0, highlights = 0;
     private int rotation = 0;
+    private float straightenAngle = 0f;
+    private boolean flipVertical = false;
+    private int vignette = 0;
     private String activePreset = "none";
     private boolean flipHorizontal = false;
     private float cropRatio = 0f; // 0 means original aspect ratio
@@ -42,6 +45,7 @@ public class ImageEditorActivity extends Activity {
     private EditText watermarkInput;
     private String overlayText = "";
     private int watermarkSizePercent = 5, watermarkOpacity = 90, watermarkColor = Color.WHITE;
+    private boolean watermarkOutline = true;
     private int watermarkPosition = 2; // 0 top-left, 1 top-center, 2 bottom-left, 3 bottom-center, 4 bottom-right
     private TextView watermarkSizeLabel, watermarkOpacityLabel;
 
@@ -122,16 +126,27 @@ public class ImageEditorActivity extends Activity {
             render();
         });
         addAction(page,"جابه‌جایی محل نوشته (بالا چپ / بالا وسط / پایین چپ / پایین وسط / پایین راست)",() -> { watermarkPosition=(watermarkPosition+1)%5; render(); info.setText("محل نوشته تغییر کرد."); });
+        addAction(page,"حاشیه دور نوشته: روشن / خاموش",() -> { watermarkOutline=!watermarkOutline; render(); });
         addAction(page,"ثبت نوشته روی تصویر",() -> { overlayText=watermarkInput.getText().toString().trim(); render(); });
         addAction(page,"حذف نوشته از تصویر",() -> { overlayText=""; watermarkInput.setText(""); render(); });
 
         page.addView(label("چرخش و کادر",18,Color.WHITE,true));
         addAction(page,"چرخش ۹۰ درجه",() -> { rotation=(rotation+90)%360; render(); });
         addAction(page,"قرینه‌سازی افقی",() -> { flipHorizontal=!flipHorizontal; render(); });
+        addAction(page,"قرینه‌سازی عمودی",() -> { flipVertical=!flipVertical; render(); });
         addAction(page,"برش مربع ۱:۱",() -> { cropRatio=1f; render(); });
         addAction(page,"برش پرتره ۴:۵",() -> { cropRatio=4f/5f; render(); });
         addAction(page,"برش عریض ۱۶:۹",() -> { cropRatio=16f/9f; render(); });
+        addAction(page,"برش عکس ۳:۲",() -> { cropRatio=3f/2f; render(); });
+        addAction(page,"برش عکس ۴:۳",() -> { cropRatio=4f/3f; render(); });
+        addAction(page,"برش استوری ۹:۱۶",() -> { cropRatio=9f/16f; render(); });
         addAction(page,"بازگشت به کادر اصلی",() -> { cropRatio=0f; render(); });
+        straightenLabel=label("صاف‌کردن کجی تصویر: ۰°",14,0xFFCFD2DF,false);
+        page.addView(straightenLabel);
+        addSlider(page,-15,15,0,value -> { straightenAngle=value; straightenLabel.setText("صاف‌کردن کجی تصویر: "+value+"°"); render(); });
+        vignetteLabel=label("تیرگی گوشه‌ها (وینیت): ۰٪",14,0xFFCFD2DF,false);
+        page.addView(vignetteLabel);
+        addSlider(page,0,100,0,value -> { vignette=value; vignetteLabel.setText("تیرگی گوشه‌ها (وینیت): "+value+"٪"); render(); });
 
         Button save=button("ذخیره تصویر در Pictures/Avangar");
         save.setOnClickListener(v -> saveImage());
@@ -185,13 +200,16 @@ public class ImageEditorActivity extends Activity {
 
     private void resetEdits() {
         exposure=0; contrast=100; saturation=100; warmth=0; shadows=0; highlights=0;
-        rotation=0; flipHorizontal=false; cropRatio=0f; overlayText="";
+        rotation=0; straightenAngle=0f; flipHorizontal=false; flipVertical=false; cropRatio=0f; vignette=0; overlayText="";
         activePreset="none";
-        watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE; watermarkPosition=2;
+        watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE; watermarkPosition=2; watermarkOutline=true;
         if(watermarkSizeLabel!=null) watermarkSizeLabel.setText("اندازه نوشته: ۵٪");
         if(watermarkOpacityLabel!=null) watermarkOpacityLabel.setText("شفافیت نوشته: ۹۰٪");
         if(watermarkInput!=null) watermarkInput.setText("");
-        updateLabels(); render();
+        updateLabels();
+        if(straightenLabel!=null) straightenLabel.setText("صاف‌کردن کجی تصویر: ۰°");
+        if(vignetteLabel!=null) vignetteLabel.setText("تیرگی گوشه‌ها (وینیت): ۰٪");
+        render();
     }
 
     private void render() {
@@ -247,11 +265,13 @@ public class ImageEditorActivity extends Activity {
 
             Bitmap toneAdjusted=applyShadowHighlight(base,shadows,highlights);
             if(toneAdjusted!=base) base.recycle();
-            Bitmap transformed=toneAdjusted;
-            if(rotation!=0 || flipHorizontal) {
+            Bitmap vignetted=applyVignette(toneAdjusted,vignette);
+            if(vignetted!=toneAdjusted) toneAdjusted.recycle();
+            Bitmap transformed=vignetted;
+            if(rotation!=0 || straightenAngle!=0f || flipHorizontal || flipVertical) {
                 Matrix matrix=new Matrix();
-                if(flipHorizontal) matrix.postScale(-1f,1f);
-                if(rotation!=0) matrix.postRotate(rotation);
+                if(flipHorizontal || flipVertical) matrix.postScale(flipHorizontal ? -1f : 1f,flipVertical ? -1f : 1f);
+                if(rotation!=0 || straightenAngle!=0f) matrix.postRotate(rotation+straightenAngle);
                 transformed=Bitmap.createBitmap(base,0,0,base.getWidth(),base.getHeight(),matrix,true);
                 if(transformed!=base) base.recycle();
             }
@@ -282,6 +302,15 @@ public class ImageEditorActivity extends Activity {
                 else if(watermarkPosition==4) x=Math.max(marginX,transformed.getWidth()-marginX-textWidth);
                 boolean top=watermarkPosition==0 || watermarkPosition==1;
                 float y=top ? marginY+textPaint.getTextSize() : transformed.getHeight()-marginY;
+                if(watermarkOutline) {
+                    textPaint.setStyle(Paint.Style.STROKE);
+                    textPaint.setStrokeJoin(Paint.Join.ROUND);
+                    textPaint.setStrokeWidth(Math.max(2f,textPaint.getTextSize()*0.075f));
+                    textPaint.setColor(Color.BLACK);
+                    textCanvas.drawText(overlayText,x,y,textPaint);
+                    textPaint.setStyle(Paint.Style.FILL);
+                    textPaint.setColor(Color.argb(Math.round(255f*watermarkOpacity/100f),Color.red(watermarkColor),Color.green(watermarkColor),Color.blue(watermarkColor)));
+                }
                 textCanvas.drawText(overlayText,x,y,textPaint);
                 if(transformed!=original) transformed.recycle();
                 transformed=withText;
@@ -311,6 +340,31 @@ public class ImageEditorActivity extends Activity {
             float rolloff=highlight*luma*luma;
             int delta=Math.round(255f*(lift-rolloff));
             pixels[i]=Color.argb(a,clampChannel(r+delta),clampChannel(g+delta),clampChannel(b+delta));
+        }
+        Bitmap result=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        result.setPixels(pixels,0,width,0,0,width,height);
+        return result;
+    }
+
+    // Radial vignette darkens image edges while preserving the center.
+    private Bitmap applyVignette(Bitmap source,int amount) {
+        if(amount<=0) return source;
+        int width=source.getWidth(), height=source.getHeight();
+        int[] pixels=new int[width*height];
+        source.getPixels(pixels,0,width,0,0,width,height);
+        float cx=(width-1)/2f, cy=(height-1)/2f;
+        float strength=amount/100f*0.78f;
+        float corner=(float)Math.sqrt(2f);
+        for(int y=0;y<height;y++) {
+            float ny=(y-cy)/Math.max(1f,cy);
+            for(int x=0;x<width;x++) {
+                float nx=(x-cx)/Math.max(1f,cx);
+                float distance=(float)Math.sqrt(nx*nx+ny*ny)/corner;
+                float edge=Math.max(0f,Math.min(1f,(distance-0.28f)/0.72f));
+                float factor=1f-strength*edge*edge;
+                int index=y*width+x, color=pixels[index];
+                pixels[index]=Color.argb(Color.alpha(color),Math.round(Color.red(color)*factor),Math.round(Color.green(color)*factor),Math.round(Color.blue(color)*factor));
+            }
         }
         Bitmap result=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
         result.setPixels(pixels,0,width,0,0,width,height);
