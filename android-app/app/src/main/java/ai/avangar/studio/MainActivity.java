@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
         page.addView(text("استودیوی خلاقیت تو", 23, Color.WHITE, true));
         page.addView(text("موسیقی، صدای شخصی، تصویر و ویدئو در یک محیط واحد.", 14, 0xFFB8BBCB, false));
         addSpace(page, 18);
-        addModule(page, "♫   آهنگ‌سازی", "نسخه نخست: ساخت قطعه موسیقی بی‌کلام و دریافت فایل WAV");
+        addModule(page, "♫   آهنگ‌سازی", "تنظیم چندلایه: ملودی، هارمونی، بیس و ریتم؛ خروجی استریو WAV");
         addModule(page, "◉   صدای شخصی", "دریافت نمونه صوتی با رضایت صاحب صدا؛ مدل خوانندگی هنوز نصب نشده");
         addModule(page, "▧   ویرایش تصویر", "زیرساخت اتصال آماده توسعه؛ موتور تولید تصویر هنوز نصب نشده");
         addModule(page, "▣   تدوین ویدئو", "زیرساخت اتصال آماده توسعه؛ موتور ویدئو هنوز نصب نشده");
@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
         page.addView(style);
         bpm = edit("سرعت (BPM، بین 50 تا 160)", "90");
         page.addView(bpm);
-        duration = edit("مدت (ثانیه، بین 4 تا 30)", "12");
+        duration = edit("مدت (ثانیه، بین 4 تا 60)", "24");
         page.addView(duration);
         generate = new Button(this);
         generate.setText("ساخت موسیقی و دریافت لینک WAV");
@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
         check.setText("بررسی اتصال سرور");
         check.setOnClickListener(v -> checkServer());
         page.addView(check);
-        status = text("نسخه 0.6.0؛ بررسی اتصال و ساخت موسیقی از طریق API.", 12, 0xFFB8BBCB, false);
+        status = text("نسخه 0.7.0؛ آهنگ‌سازی چندلایه و خروجی استریو از طریق API.", 12, 0xFFB8BBCB, false);
         page.addView(status);
         setContentView(scroll);
     }
@@ -151,7 +151,7 @@ public class MainActivity extends Activity {
         int b, d;
         try { b = Integer.parseInt(songBpm); d = Integer.parseInt(songDuration); }
         catch (Exception ex) { status.setText("BPM و مدت باید عدد باشند."); return; }
-        if (b < 50 || b > 160 || d < 4 || d > 30) { status.setText("BPM باید 50 تا 160 و مدت 4 تا 30 ثانیه باشد."); return; }
+        if (b < 50 || b > 160 || d < 4 || d > 60) { status.setText("BPM باید 50 تا 160 و مدت 4 تا 60 ثانیه باشد."); return; }
         generate.setEnabled(false); status.setText("در حال ساخت موسیقی روی سرور...");
         network.execute(() -> {
             HttpURLConnection c = null; String message; String link = null;
