@@ -31,9 +31,9 @@ import java.util.Locale;
 public class ImageEditorActivity extends Activity {
     private static final int PICK_IMAGE = 4101;
     private ImageView preview;
-    private TextView info, exposureLabel, contrastLabel, saturationLabel, warmthLabel;
+    private TextView info, exposureLabel, contrastLabel, saturationLabel, warmthLabel, shadowsLabel, highlightsLabel;
     private Bitmap original, edited;
-    private int exposure = 0, contrast = 100, saturation = 100, warmth = 0;
+    private int exposure = 0, contrast = 100, saturation = 100, warmth = 0, shadows = 0, highlights = 0;
     private int rotation = 0;
     private String activePreset = "none";
     private boolean flipHorizontal = false;
@@ -86,6 +86,12 @@ public class ImageEditorActivity extends Activity {
         warmthLabel = label("گرمی رنگ: ۰",14,0xFFCFD2DF,false);
         page.addView(warmthLabel);
         addSlider(page, -100, 100, 0, value -> { warmth=value; warmthLabel.setText("گرمی رنگ: "+value); render(); });
+        shadowsLabel = label("روشن‌کردن سایه‌ها: ۰",14,0xFFCFD2DF,false);
+        page.addView(shadowsLabel);
+        addSlider(page,-100,100,0,value -> { shadows=value; shadowsLabel.setText("روشن‌کردن سایه‌ها: "+value); render(); });
+        highlightsLabel = label("مهار نقاط پرنور: ۰",14,0xFFCFD2DF,false);
+        page.addView(highlightsLabel);
+        addSlider(page,-100,100,0,value -> { highlights=value; highlightsLabel.setText("مهار نقاط پرنور: "+value); render(); });
 
         page.addView(label("فیلترهای آماده",18,Color.WHITE,true));
         addAction(page,"اصلی / بازنشانی تنظیمات",() -> resetEdits());
@@ -173,10 +179,12 @@ public class ImageEditorActivity extends Activity {
         contrastLabel.setText("کنتراست: "+contrast+"٪");
         saturationLabel.setText("اشباع رنگ: "+saturation+"٪");
         warmthLabel.setText("گرمی رنگ: "+warmth);
+        shadowsLabel.setText("روشن‌کردن سایه‌ها: "+shadows);
+        highlightsLabel.setText("مهار نقاط پرنور: "+highlights);
     }
 
     private void resetEdits() {
-        exposure=0; contrast=100; saturation=100; warmth=0;
+        exposure=0; contrast=100; saturation=100; warmth=0; shadows=0; highlights=0;
         rotation=0; flipHorizontal=false; cropRatio=0f; overlayText="";
         activePreset="none";
         watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE; watermarkPosition=2;
@@ -237,7 +245,9 @@ public class ImageEditorActivity extends Activity {
             paint.setColorFilter(new ColorMatrixColorFilter(cm));
             canvas.drawBitmap(original,0,0,paint);
 
-            Bitmap transformed=base;
+            Bitmap toneAdjusted=applyShadowHighlight(base,shadows,highlights);
+            if(toneAdjusted!=base) base.recycle();
+            Bitmap transformed=toneAdjusted;
             if(rotation!=0 || flipHorizontal) {
                 Matrix matrix=new Matrix();
                 if(flipHorizontal) matrix.postScale(-1f,1f);
@@ -283,6 +293,31 @@ public class ImageEditorActivity extends Activity {
             info.setText("اعمال تنظیمات ناموفق بود: "+e.getMessage());
         } finally { rendering=false; }
     }
+
+
+    // Local, per-pixel tonal adjustment: lifts dark regions and rolls off bright regions.
+    private Bitmap applyShadowHighlight(Bitmap source,int shadowAmount,int highlightAmount) {
+        if(shadowAmount==0 && highlightAmount==0) return source;
+        int width=source.getWidth(), height=source.getHeight();
+        int[] pixels=new int[width*height];
+        source.getPixels(pixels,0,width,0,0,width,height);
+        float shadow=shadowAmount/100f*0.55f;
+        float highlight=highlightAmount/100f*0.55f;
+        for(int i=0;i<pixels.length;i++) {
+            int color=pixels[i];
+            int a=Color.alpha(color), r=Color.red(color), g=Color.green(color), b=Color.blue(color);
+            float luma=(0.2126f*r+0.7152f*g+0.0722f*b)/255f;
+            float lift=shadow*(1f-luma)*(1f-luma);
+            float rolloff=highlight*luma*luma;
+            int delta=Math.round(255f*(lift-rolloff));
+            pixels[i]=Color.argb(a,clampChannel(r+delta),clampChannel(g+delta),clampChannel(b+delta));
+        }
+        Bitmap result=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        result.setPixels(pixels,0,width,0,0,width,height);
+        return result;
+    }
+
+    private int clampChannel(int value) { return Math.max(0,Math.min(255,value)); }
 
     private void replaceEdited(Bitmap next) {
         if(edited!=null && edited!=original && edited!=next) edited.recycle();
