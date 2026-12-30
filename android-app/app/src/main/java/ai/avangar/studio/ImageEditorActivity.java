@@ -272,8 +272,8 @@ public class ImageEditorActivity extends Activity {
                 Matrix matrix=new Matrix();
                 if(flipHorizontal || flipVertical) matrix.postScale(flipHorizontal ? -1f : 1f,flipVertical ? -1f : 1f);
                 if(rotation!=0 || straightenAngle!=0f) matrix.postRotate(rotation+straightenAngle);
-                transformed=Bitmap.createBitmap(base,0,0,base.getWidth(),base.getHeight(),matrix,true);
-                if(transformed!=base) base.recycle();
+                transformed=Bitmap.createBitmap(vignetted,0,0,vignetted.getWidth(),vignetted.getHeight(),matrix,true);
+                if(transformed!=vignetted) vignetted.recycle();
             }
             if(cropRatio>0f) {
                 int width=transformed.getWidth(), height=transformed.getHeight();
@@ -428,14 +428,16 @@ public class ImageEditorActivity extends Activity {
                 if(edited!=null && edited!=original)edited.recycle();
                 if(original!=null)original.recycle();
                 original=b; edited=b;
-                exposure=0; contrast=100; saturation=100; warmth=0;
-                rotation=0; flipHorizontal=false; cropRatio=0f; overlayText="";
+                exposure=0; contrast=100; saturation=100; warmth=0; shadows=0; highlights=0;
+                rotation=0; straightenAngle=0f; flipHorizontal=false; flipVertical=false; cropRatio=0f; vignette=0; overlayText=""; watermarkOutline=true;
                 watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE; watermarkPosition=2;
                 activePreset="none";
                 if(watermarkSizeLabel!=null) watermarkSizeLabel.setText("اندازه نوشته: ۵٪");
                 if(watermarkOpacityLabel!=null) watermarkOpacityLabel.setText("شفافیت نوشته: ۹۰٪");
                 if(watermarkInput!=null) watermarkInput.setText("");
                 updateLabels();
+                if(straightenLabel!=null) straightenLabel.setText("صاف‌کردن کجی تصویر: ۰°");
+                if(vignetteLabel!=null) vignetteLabel.setText("تیرگی گوشه‌ها (وینیت): ۰٪");
                 preview.setImageBitmap(original);
                 info.setText("تصویر آماده ویرایش است: "+b.getWidth()+" × "+b.getHeight());
             } catch(Exception e) {

@@ -1,6 +1,11 @@
 package ai.avangar.studio;
 
 import android.app.Activity;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.media.MediaRecorder;
+import android.media.MediaPlayer;
+import android.widget.CheckBox;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -40,7 +45,14 @@ public class MainActivity extends Activity {
     private Button check, generate, downloadButton;
     private String downloadUrl;
     private Spinner style;
-    private EditText bpm, duration, title;
+    private EditText bpm, duration, title, voiceApiKey;
+    private CheckBox voiceConsent;
+    private Button recordVoiceButton, stopVoiceButton, playVoiceButton, uploadVoiceButton;
+    private MediaRecorder voiceRecorder;
+    private MediaPlayer voicePlayer;
+    private File voiceSampleFile;
+    private boolean voiceRecording = false;
+    private static final int VOICE_PERMISSION_REQUEST = 6201;
     private final ExecutorService network = Executors.newSingleThreadExecutor();
 
     @Override public void onCreate(Bundle state) {
@@ -61,7 +73,8 @@ public class MainActivity extends Activity {
         page.addView(text("موسیقی، صدای شخصی، تصویر و ویدئو در یک محیط واحد.", 14, 0xFFB8BBCB, false));
         addSpace(page, 18);
         addModule(page, "♫   آهنگ‌سازی", "تنظیم چندلایه: ملودی، هارمونی، بیس و ریتم؛ خروجی استریو WAV");
-        addModule(page, "◉   صدای شخصی", "دریافت نمونه صوتی با رضایت صاحب صدا؛ مدل خوانندگی هنوز نصب نشده");
+        addModule(page, "◉   صدای شخصی", "ضبط نمونه صدای خودت، بازشنوی و ارسال امن به API با رضایت صریح؛ مدل تبدیل/خوانندگی هنوز نصب نشده");
+        addVoiceStudio(page);
         addModule(page, "▧   ویرایش تصویر", "ویرایش حرفه‌ای پایه: نوردهی، کنتراست، اشباع، گرمی رنگ، چرخش، قرینه‌سازی و برش کادر");
         Button imageEditor = new Button(this);
         imageEditor.setText("باز کردن ویرایشگر واقعی تصویر");
@@ -102,6 +115,222 @@ public class MainActivity extends Activity {
         status = text("نسخه "+BuildConfig.VERSION_NAME+"؛ آهنگ‌سازی ابری، ویرایش تصویر با واترمارک و برش ویدئو.", 12, 0xFFB8BBCB, false);
         page.addView(status);
         setContentView(scroll);
+    }
+
+    private void addVoiceStudio(LinearLayout page) {
+        voiceConsent = new CheckBox(this);
+        voiceConsent.setText("تأیید می‌کنم این صدای خودم است و با ذخیره/ارسال این نمونه موافقم.");
+        voiceConsent.setTextColor(Color.WHITE);
+        page.addView(voiceConsent);
+        voiceApiKey = edit("کلید API شخصی (برای ارسال نمونه)", "");
+        voiceApiKey.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        page.addView(voiceApiKey);
+        recordVoiceButton = new Button(this);
+        recordVoiceButton.setText("شروع ضبط نمونه صدا");
+        recordVoiceButton.setOnClickListener(v -> startVoiceRecording());
+        page.addView(recordVoiceButton);
+        stopVoiceButton = new Button(this);
+        stopVoiceButton.setText("پایان ضبط");
+        stopVoiceButton.setEnabled(false);
+        stopVoiceButton.setOnClickListener(v -> stopVoiceRecording());
+        page.addView(stopVoiceButton);
+        playVoiceButton = new Button(this);
+        playVoiceButton.setText("پخش نمونه ضبط‌شده");
+        playVoiceButton.setEnabled(false);
+        playVoiceButton.setOnClickListener(v -> playVoiceSample());
+        page.addView(playVoiceButton);
+        uploadVoiceButton = new Button(this);
+        uploadVoiceButton.setText("ارسال امن نمونه به سرور");
+        uploadVoiceButton.setEnabled(false);
+        uploadVoiceButton.setOnClickListener(v -> uploadVoiceSample());
+        page.addView(uploadVoiceButton);
+        page.addView(text("نمونه ابتدا فقط در فضای اختصاصی برنامه ذخیره می‌شود. ارسال، اختیاری و فقط با کلید API و تأیید رضایت انجام می‌شود. سرویس فعلی فایل را دریافت می‌کند اما هنوز مدل شبیه‌سازی یا خوانندگی ندارد.", 12, 0xFFFFC078, false));
+    }
+
+    private void startVoiceRecording() {
+        if (voiceConsent == null || !voiceConsent.isChecked()) {
+            status.setText("برای ضبط، ابتدا رضایت و مالکیت صدا را تأیید کن.");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, VOICE_PERMISSION_REQUEST);
+            return;
+        }
+        beginVoiceRecording();
+    }
+
+    private void beginVoiceRecording() {
+        try {
+            File base = getExternalFilesDir(Environment.DIRECTORY_MUSIC);
+            if (base == null) throw new Exception("فضای ذخیره‌سازی در دسترس نیست.");
+            File folder = new File(base, "Avangar");
+            if (!folder.exists() && !folder.mkdirs()) throw new Exception("ساخت پوشه نمونه صدا ناموفق بود.");
+            voiceSampleFile = new File(folder, "voice_sample_" + System.currentTimeMillis() + ".m4a");
+            if (Build.VERSION.SDK_INT >= 31) voiceRecorder = new MediaRecorder(this);
+            else voiceRecorder = new MediaRecorder();
+            voiceRecorder.setAudioSource(MediaRecorder.AudioSource.MIC);
+            voiceRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            voiceRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+            voiceRecorder.setAudioSamplingRate(44100);
+            voiceRecorder.setAudioEncodingBitRate(128000);
+            voiceRecorder.setOutputFile(voiceSampleFile.getAbsolutePath());
+            voiceRecorder.prepare();
+            voiceRecorder.start();
+            voiceRecording = true;
+            recordVoiceButton.setEnabled(false);
+            stopVoiceButton.setEnabled(true);
+            playVoiceButton.setEnabled(false);
+            uploadVoiceButton.setEnabled(false);
+            status.setText("ضبط در حال انجام است؛ برای پایان، دکمه پایان ضبط را بزن.");
+            status.setTextColor(CYAN);
+        } catch (Exception e) {
+            releaseVoiceRecorder();
+            if (voiceSampleFile != null) voiceSampleFile.delete();
+            status.setText("شروع ضبط ناموفق بود: " + e.getMessage());
+            status.setTextColor(0xFFFF8A80);
+        }
+    }
+
+    private void stopVoiceRecording() {
+        if (!voiceRecording) return;
+        boolean saved = false;
+        try {
+            voiceRecorder.stop();
+            saved = voiceSampleFile != null && voiceSampleFile.isFile() && voiceSampleFile.length() > 1024;
+        } catch (RuntimeException e) {
+            if (voiceSampleFile != null) voiceSampleFile.delete();
+            status.setText("نمونه خیلی کوتاه بود یا ضبط کامل نشد؛ دوباره ضبط کن.");
+        } finally {
+            releaseVoiceRecorder();
+            voiceRecording = false;
+            recordVoiceButton.setEnabled(true);
+            stopVoiceButton.setEnabled(false);
+        }
+        playVoiceButton.setEnabled(saved);
+        uploadVoiceButton.setEnabled(saved);
+        if (saved) {
+            status.setText("نمونه صدا ذخیره شد (" + (voiceSampleFile.length() / 1024) + " کیلوبایت). می‌توانی آن را بازشنوی یا با کلید API ارسال کنی.");
+            status.setTextColor(CYAN);
+        }
+    }
+
+    private void releaseVoiceRecorder() {
+        if (voiceRecorder != null) {
+            try { voiceRecorder.reset(); } catch (Exception ignored) {}
+            try { voiceRecorder.release(); } catch (Exception ignored) {}
+            voiceRecorder = null;
+        }
+    }
+
+    private void playVoiceSample() {
+        if (voiceSampleFile == null || !voiceSampleFile.isFile()) {
+            status.setText("نمونه‌ای برای پخش وجود ندارد.");
+            return;
+        }
+        try {
+            releaseVoicePlayer();
+            voicePlayer = new MediaPlayer();
+            voicePlayer.setDataSource(voiceSampleFile.getAbsolutePath());
+            voicePlayer.setOnPreparedListener(player -> {
+                player.start();
+                status.setText("در حال پخش نمونه صدای ضبط‌شده...");
+            });
+            voicePlayer.setOnCompletionListener(player -> {
+                releaseVoicePlayer();
+                status.setText("پخش نمونه صدا تمام شد.");
+            });
+            voicePlayer.setOnErrorListener((player, what, extra) -> {
+                releaseVoicePlayer();
+                status.setText("پخش نمونه صدا ناموفق بود.");
+                return true;
+            });
+            voicePlayer.prepareAsync();
+        } catch (Exception e) {
+            releaseVoicePlayer();
+            status.setText("بازکردن نمونه ناموفق بود: " + e.getMessage());
+        }
+    }
+
+    private void releaseVoicePlayer() {
+        if (voicePlayer != null) {
+            try { voicePlayer.stop(); } catch (Exception ignored) {}
+            try { voicePlayer.release(); } catch (Exception ignored) {}
+            voicePlayer = null;
+        }
+    }
+
+    private void uploadVoiceSample() {
+        if (voiceConsent == null || !voiceConsent.isChecked()) {
+            status.setText("برای ارسال، تأیید رضایت الزامی است.");
+            return;
+        }
+        final String apiKey = voiceApiKey.getText().toString().trim();
+        if (apiKey.isEmpty()) {
+            status.setText("برای ارسال نمونه، کلید API را وارد کن.");
+            return;
+        }
+        if (voiceSampleFile == null || !voiceSampleFile.isFile()) {
+            status.setText("ابتدا یک نمونه صدا ضبط کن.");
+            return;
+        }
+        if (voiceSampleFile.length() > 25L * 1024L * 1024L) {
+            status.setText("حجم نمونه بیش از سقف ۲۵ مگابایت سرور است.");
+            return;
+        }
+        uploadVoiceButton.setEnabled(false);
+        status.setText("در حال ارسال امن نمونه صدا...");
+        network.execute(() -> {
+            HttpURLConnection c = null;
+            String message;
+            boolean ok = false;
+            try {
+                String boundary = "----AvangarVoice" + System.currentTimeMillis();
+                c = (HttpURLConnection) new URL(API_BASE_URL + "/v1/audio/samples").openConnection();
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(120000);
+                c.setRequestProperty("X-API-Key", apiKey);
+                c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+                c.setChunkedStreamingMode(64 * 1024);
+                try (OutputStream out = c.getOutputStream();
+                     InputStream in = new java.io.FileInputStream(voiceSampleFile)) {
+                    String prefix = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"consent\"\r\n\r\ntrue\r\n"
+                        + "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voice-sample.m4a\"\r\n"
+                        + "Content-Type: audio/mp4\r\n\r\n";
+                    out.write(prefix.getBytes(StandardCharsets.UTF_8));
+                    byte[] buffer = new byte[16384];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    out.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+                }
+                String body = readBody(c);
+                if (c.getResponseCode() < 200 || c.getResponseCode() >= 300) throw new Exception(body);
+                JSONObject response = new JSONObject(body);
+                message = "نمونه با موفقیت دریافت شد. شناسه: " + response.optString("sample_id", "ثبت شد")
+                    + "\nتوجه: سرور فقط فایل را ذخیره می‌کند؛ مدل تبدیل صدا/خوانندگی هنوز فعال نیست.";
+                ok = true;
+            } catch (Exception e) {
+                message = "ارسال نمونه ناموفق بود: " + e.getMessage();
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final boolean success = ok;
+            final String result = message;
+            runOnUiThread(() -> {
+                status.setText(result);
+                status.setTextColor(success ? CYAN : 0xFFFF8A80);
+                uploadVoiceButton.setEnabled(voiceSampleFile != null && voiceSampleFile.isFile());
+            });
+        });
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == VOICE_PERMISSION_REQUEST) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) beginVoiceRecording();
+            else status.setText("بدون مجوز میکروفون امکان ضبط نمونه صدا وجود ندارد.");
+        }
     }
 
     private EditText edit(String hint, String value) {
@@ -329,5 +558,14 @@ public class MainActivity extends Activity {
         });
     }
 
-    @Override protected void onDestroy() { network.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        if (voiceRecording) {
+            try { voiceRecorder.stop(); } catch (Exception ignored) {}
+            voiceRecording = false;
+        }
+        releaseVoiceRecorder();
+        releaseVoicePlayer();
+        network.shutdownNow();
+        super.onDestroy();
+    }
 }
