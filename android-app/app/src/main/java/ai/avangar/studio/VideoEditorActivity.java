@@ -9,6 +9,9 @@ import android.graphics.Color;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
+import android.media.MediaMetadataRetriever;
+import android.widget.VideoView;
+import android.widget.MediaController;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
@@ -33,7 +36,10 @@ public class VideoEditorActivity extends Activity {
     private Uri selectedVideo;
     private TextView status;
     private EditText startField, endField;
-    private Button exportButton;
+    private Button exportButton, setStartButton, setEndButton;
+    private VideoView preview;
+    private TextView mediaInfo;
+    private long selectedDurationMs = -1;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -55,12 +61,32 @@ public class VideoEditorActivity extends Activity {
             startActivityForResult(i,PICK_VIDEO);
         });
         page.addView(choose);
+        mediaInfo = label("اطلاعات ویدئو پس از انتخاب نمایش داده می‌شود.",13,0xFFB8BBCB,false);
+        page.addView(mediaInfo);
+        preview = new VideoView(this);
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-1, dp(220));
+        previewParams.topMargin = dp(8);
+        previewParams.bottomMargin = dp(8);
+        page.addView(preview, previewParams);
+        MediaController controller = new MediaController(this);
+        controller.setAnchorView(preview);
+        preview.setMediaController(controller);
+        preview.setOnErrorListener((mp, what, extra) -> {
+            status.setText("پیش‌نمایش این قالب/کدک روی دستگاه پشتیبانی نمی‌شود؛ ممکن است برش بدون پیش‌نمایش همچنان ممکن باشد.");
+            return true;
+        });
         page.addView(label("شروع برش (ثانیه)",15,Color.WHITE,true));
         startField = field("0");
         page.addView(startField);
+        setStartButton = button("ثبت موقعیت فعلی پخش به‌عنوان شروع");
+        setStartButton.setOnClickListener(vw -> setTrimPoint(true));
+        page.addView(setStartButton);
         page.addView(label("پایان برش (ثانیه)",15,Color.WHITE,true));
         endField = field("15");
         page.addView(endField);
+        setEndButton = button("ثبت موقعیت فعلی پخش به‌عنوان پایان");
+        setEndButton.setOnClickListener(vw -> setTrimPoint(false));
+        page.addView(setEndButton);
         exportButton = button("برش و ذخیره ویدئو");
         exportButton.setOnClickListener(v -> exportVideo());
         page.addView(exportButton);
@@ -81,7 +107,7 @@ public class VideoEditorActivity extends Activity {
         } catch (Exception e) {
             status.setText("زمان شروع و پایان باید عدد باشند."); return;
         }
-        if (start < 0 || end <= start || end - start < 0.5 || end > 3600) {
+        if (start < 0 || end <= start || end - start < 0.5 || end > 3600 || (selectedDurationMs > 0 && end * 1000 > selectedDurationMs + 250)) {
             status.setText("بازه نامعتبر است؛ حداقل طول ۰٫۵ ثانیه و حداکثر زمان ۳۶۰۰ ثانیه است."); return;
         }
         final Uri input = selectedVideo;
@@ -221,10 +247,63 @@ public class VideoEditorActivity extends Activity {
             selectedVideo=data.getData();
             if (selectedVideo!=null) {
                 try { getContentResolver().takePersistableUriPermission(selectedVideo,data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION)); } catch(Exception ignored) {}
-                status.setText("ویدئو انتخاب شد. زمان شروع و پایان را وارد کن.");
+                selectedDurationMs = -1;
+                status.setText("ویدئو انتخاب شد؛ در حال خواندن مشخصات و آماده‌سازی پیش‌نمایش...");
+                preview.setVideoURI(selectedVideo);
+                preview.setOnPreparedListener(player -> {
+                    selectedDurationMs = player.getDuration();
+                    int seconds = (int)Math.ceil(selectedDurationMs / 1000.0);
+                    if (endField != null) endField.setText(String.valueOf(Math.min(15, Math.max(1, seconds))));
+                    mediaInfo.setText(readVideoInfo(selectedVideo, selectedDurationMs));
+                    status.setText("پیش‌نمایش آماده است. با کنترل پخش، نقطه شروع و پایان را مستقیماً انتخاب کن.");
+                });
+                preview.setOnCompletionListener(player -> status.setText("پیش‌نمایش تمام شد؛ می‌توانی نقطه پایان را ثبت کنی."));
             }
         }
     }
+    private void setTrimPoint(boolean isStart) {
+        if (selectedVideo == null || preview == null) {
+            status.setText("ابتدا ویدئو را انتخاب کن.");
+            return;
+        }
+        int positionMs = preview.getCurrentPosition();
+        String seconds = String.format(java.util.Locale.US, "%.2f", positionMs / 1000.0);
+        if (isStart) {
+            startField.setText(seconds);
+            if (selectedDurationMs > positionMs + 500) {
+                double currentEnd;
+                try { currentEnd = Double.parseDouble(endField.getText().toString()); }
+                catch (Exception ignored) { currentEnd = -1; }
+                if (currentEnd <= positionMs / 1000.0) endField.setText(String.format(java.util.Locale.US, "%.2f", Math.min(selectedDurationMs / 1000.0, positionMs / 1000.0 + 5.0)));
+            }
+            status.setText("نقطه شروع روی " + seconds + " ثانیه تنظیم شد.");
+        } else {
+            endField.setText(seconds);
+            status.setText("نقطه پایان روی " + seconds + " ثانیه تنظیم شد.");
+        }
+    }
+
+    private String readVideoInfo(Uri uri, long durationMs) {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(this, uri);
+            String width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+            String height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+            String rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            String size = "نامشخص";
+            try (ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(uri, "r")) {
+                if (descriptor != null) size = android.text.format.Formatter.formatFileSize(this, descriptor.getStatSize());
+            } catch (Exception ignored) {}
+            return "مدت: " + String.format(java.util.Locale.US, "%.1f", durationMs / 1000.0)
+                + " ثانیه | ابعاد: " + (width == null ? "؟" : width) + "×" + (height == null ? "؟" : height)
+                + " | چرخش: " + (rotation == null ? "0" : rotation) + "° | حجم: " + size;
+        } catch (Exception e) {
+            return "مدت: " + String.format(java.util.Locale.US, "%.1f", durationMs / 1000.0) + " ثانیه | مشخصات کامل قابل خواندن نیست.";
+        } finally {
+            try { retriever.release(); } catch (Exception ignored) {}
+        }
+    }
+
     private EditText field(String value) {
         EditText e=new EditText(this); e.setSingleLine(true); e.setInputType( android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         e.setText(value); e.setTextColor(Color.WHITE); e.setHintTextColor(0xFF9EA4B8); return e;
@@ -236,5 +315,11 @@ public class VideoEditorActivity extends Activity {
         t.setPadding(0,dp(6),0,dp(6)); return t;
     }
     private int dp(int n) { return (int)(n*getResources().getDisplayMetrics().density+0.5f); }
-    @Override protected void onDestroy() { worker.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        if (preview != null) {
+            try { preview.stopPlayback(); } catch (Exception ignored) {}
+        }
+        worker.shutdownNow();
+        super.onDestroy();
+    }
 }

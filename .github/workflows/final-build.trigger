@@ -1,1 +1,1 @@
-Avangar 0.19.0 final build trigger.
+Avangar 0.20.0 final build trigger.
