@@ -132,8 +132,23 @@ public class ImageEditorActivity extends Activity {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode==PICK_IMAGE && resultCode==RESULT_OK && data!=null){
             Uri uri=data.getData();
+            if(uri==null)throw new Exception("آدرس تصویر معتبر نیست");
+            BitmapFactory.Options bounds=new BitmapFactory.Options();
+            bounds.inJustDecodeBounds=true;
+            try(InputStream probe=getContentResolver().openInputStream(uri)){
+                if(probe==null)throw new Exception("فایل تصویر باز نشد");
+                BitmapFactory.decodeStream(probe,null,bounds);
+            }
+            int sample=1;
+            while(bounds.outWidth/sample>1600 || bounds.outHeight/sample>1600) sample*=2;
+            BitmapFactory.Options options=new BitmapFactory.Options();
+            options.inSampleSize=sample;
+            options.inPreferredConfig=Bitmap.Config.ARGB_8888;
+            Bitmap b;
             try(InputStream in=getContentResolver().openInputStream(uri)){
-                Bitmap b=BitmapFactory.decodeStream(in);
+                if(in==null)throw new Exception("فایل تصویر باز نشد");
+                b=BitmapFactory.decodeStream(in,null,options);
+            }
                 if(b==null)throw new Exception("فرمت تصویر پشتیبانی نمی‌شود");
                 if(original!=null)original.recycle();
                 if(edited!=null && edited!=original)edited.recycle();
