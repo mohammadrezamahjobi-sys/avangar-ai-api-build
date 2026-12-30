@@ -159,14 +159,10 @@ public class ImageEditorActivity extends Activity {
 
     private void applyPreset(String preset) {
         activePreset = preset;
-        if ("vivid".equals(preset)) {
-            saturation = 125;
-        } else if ("cinematic".equals(preset)) {
-            saturation = 88;
+        saturation = 100;
+        if ("cinematic".equals(preset)) {
             contrast = 118;
             exposure = 3;
-        } else {
-            saturation = 100;
         }
         updateLabels();
         render();
