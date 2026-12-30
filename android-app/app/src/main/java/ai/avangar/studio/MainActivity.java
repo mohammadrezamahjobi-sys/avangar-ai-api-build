@@ -95,7 +95,11 @@ public class MainActivity extends Activity {
         check.setText("بررسی اتصال سرور");
         check.setOnClickListener(v -> checkServer());
         page.addView(check);
-        status = text("نسخه 0.9.0؛ آهنگ‌سازی ابری، ویرایش تصویر و برش ویدئو.", 12, 0xFFB8BBCB, false);
+        Button capabilities = new Button(this);
+        capabilities.setText("نمایش قابلیت‌های واقعی سرور");
+        capabilities.setOnClickListener(v -> checkCapabilities());
+        page.addView(capabilities);
+        status = text("نسخه 0.10.1؛ آهنگ‌سازی ابری، ویرایش تصویر و برش ویدئو.", 12, 0xFFB8BBCB, false);
         page.addView(status);
         setContentView(scroll);
     }
@@ -156,6 +160,60 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> { status.setText(message); status.setTextColor(ok ? CYAN : 0xFFFF8A80); check.setEnabled(true); check.setText("بررسی دوباره اتصال سرور"); });
         });
     }
+
+    private void checkCapabilities() {
+        status.setText("در حال دریافت فهرست قابلیت‌های فعال از سرور...");
+        network.execute(() -> {
+            HttpURLConnection c = null;
+            String message;
+            boolean ok = false;
+            try {
+                c = (HttpURLConnection) new URL(API_BASE_URL + "/v1/capabilities").openConnection();
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(20000);
+                String body = readBody(c);
+                if (c.getResponseCode() != 200) throw new Exception(body);
+                JSONObject response = new JSONObject(body);
+                JSONObject available = response.getJSONObject("available");
+                JSONObject notes = response.optJSONObject("notes");
+                StringBuilder report = new StringBuilder("وضعیت واقعی موتورهای آوانگار\\n");
+                String[][] labels = {
+                    {"health_check", "سلامت سرور"},
+                    {"capability_discovery", "تشخیص قابلیت‌ها"},
+                    {"procedural_music_wav", "ساخت موسیقی الگوریتمی WAV"},
+                    {"layered_stereo_arrangement", "تنظیم چندلایه استریو"},
+                    {"voice_sample_upload", "دریافت نمونه صدا"},
+                    {"voice_cloning_or_singing", "شبیه‌سازی صدا و خوانندگی"},
+                    {"ai_image_generation_or_editing", "تولید/ویرایش هوشمند تصویر"},
+                    {"video_editing_or_generation", "پردازش ویدئویی ابری"}
+                };
+                for (String[] item : labels) {
+                    report.append(item[1]).append(": ")
+                          .append(available.optBoolean(item[0], false) ? "فعال" : "غیرفعال")
+                          .append('\\n');
+                }
+                if (notes != null) {
+                    report.append("\\nتوضیح موسیقی: ").append(notes.optString("music", ""));
+                    report.append("\\nتوضیح صدا: ").append(notes.optString("voice", ""));
+                    report.append("\\nتوضیح تصویر: ").append(notes.optString("image", ""));
+                    report.append("\\nتوضیح ویدئو: ").append(notes.optString("video", ""));
+                }
+                message = report.toString();
+                ok = true;
+            } catch (Exception e) {
+                message = "دریافت قابلیت‌ها ناموفق بود: " + e.getMessage();
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final String result = message;
+            final boolean success = ok;
+            runOnUiThread(() -> {
+                status.setText(result);
+                status.setTextColor(success ? CYAN : 0xFFFF8A80);
+            });
+        });
+    }
+
     private void generateMusic() {
         final String songTitle = title.getText().toString().trim();
         final String songStyle = style.getSelectedItem().toString();
