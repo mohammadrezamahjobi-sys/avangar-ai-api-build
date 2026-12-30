@@ -1,7 +1,24 @@
-# AVANGAR AI API
+# AVANGAR AI
 
-Backend starter for AVANGAR AI.
+آوانگار یک استودیوی خلاقیت اندرویدی با API ابری است.
 
-See [DEPLOY_FA.md](DEPLOY_FA.md) for deployment instructions.
+## وضعیت فعلی پیاده‌سازی
+- API health و capability discovery
+- ساخت قطعه موسیقی بی‌کلام الگوریتمی به صورت WAV
+- دریافت فایل WAV تولیدشده
+- دریافت نمونه صدای صاحب صدا با رضایت صریح و API key
+- اپ اندروید Java با بررسی اتصال و رابط ساخت موسیقی
 
-Current scope: health endpoint and consent-protected audio sample storage. Music generation, voice conversion/training, image editing, and video editing are not implemented yet.
+## قابلیت‌هایی که هنوز موتور واقعی ندارند
+- تولید موسیقی مولد مبتنی بر مدل و خوانندگی
+- تبدیل/شبیه‌سازی صدا
+- تولید و ویرایش هوشمند تصویر
+- تدوین/تولید هوشمند ویدئو
+
+وضعیت دقیق قابلیت‌ها از مسیر `/v1/capabilities` قابل دریافت است. رابط کاربری یا endpoint به‌تنهایی به معنی نصب یا فعال بودن مدل هوش مصنوعی نیست.
+
+## ساخت APK
+در GitHub به بخش Actions بروید و workflow با نام **Build Avangar Android APK** را از طریق **Run workflow** اجرا کنید. فایل APK در بخش Artifacts همان اجرای workflow قرار می‌گیرد.
+
+## محدودیت سرویس میزبانی
+Render Free ممکن است سرویس را در زمان بی‌کاری متوقف کند. داده‌های ذخیره‌شده در `/tmp` دائمی نیستند. مدل‌های سنگین تصویر، صدا و ویدئو به سرویس پردازش مناسب و احتمالاً GPU نیاز دارند.
