@@ -35,6 +35,7 @@ public class ImageEditorActivity extends Activity {
     private Bitmap original, edited;
     private int exposure = 0, contrast = 100, saturation = 100, warmth = 0;
     private int rotation = 0;
+    private String activePreset = "none";
     private boolean flipHorizontal = false;
     private float cropRatio = 0f; // 0 means original aspect ratio
     private boolean rendering = false;
@@ -88,9 +89,13 @@ public class ImageEditorActivity extends Activity {
 
         page.addView(label("فیلترهای آماده",18,Color.WHITE,true));
         addAction(page,"اصلی / بازنشانی تنظیمات",() -> resetEdits());
-        addAction(page,"سیاه و سفید",() -> { saturation=0; saturationLabel.setText("اشباع رنگ: ۰٪"); render(); });
+        addAction(page,"سیاه و سفید",() -> { activePreset="none"; saturation=0; saturationLabel.setText("اشباع رنگ: ۰٪"); render(); });
         addAction(page,"سپیا",() -> applyPreset("sepia"));
-        addAction(page,"روشن و شفاف",() -> { exposure=18; contrast=115; saturation=112; updateLabels(); render(); });
+        addAction(page,"زنده و پررنگ",() -> applyPreset("vivid"));
+        addAction(page,"سرد و آبی",() -> applyPreset("cool"));
+        addAction(page,"گرم و طلایی",() -> applyPreset("warm"));
+        addAction(page,"سینمایی",() -> applyPreset("cinematic"));
+        addAction(page,"روشن و شفاف",() -> { activePreset="none"; exposure=18; contrast=115; saturation=112; updateLabels(); render(); });
 
         page.addView(label("نوشته و واترمارک",18,Color.WHITE,true));
         watermarkInput = new EditText(this);
@@ -153,19 +158,19 @@ public class ImageEditorActivity extends Activity {
     }
 
     private void applyPreset(String preset) {
-        if ("sepia".equals(preset)) {
-            Bitmap out=Bitmap.createBitmap(original.getWidth(),original.getHeight(),Bitmap.Config.ARGB_8888);
-            ColorMatrix cm=new ColorMatrix(new float[]{
-                .393f,.769f,.189f,0,0, .349f,.686f,.168f,0,0,
-                .272f,.534f,.131f,0,0, 0,0,0,1,0});
-            Canvas c=new Canvas(out); Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-            c.drawBitmap(original,0,0,pWith(p,cm));
-            replaceEdited(out);
-            info.setText("فیلتر سپیا فعال است. تنظیمات دیگر با تغییر لغزنده‌ها از نو اعمال می‌شوند.");
+        activePreset = preset;
+        if ("vivid".equals(preset)) {
+            saturation = 125;
+        } else if ("cinematic".equals(preset)) {
+            saturation = 88;
+            contrast = 118;
+            exposure = 3;
+        } else {
+            saturation = 100;
         }
+        updateLabels();
+        render();
     }
-
-    private Paint pWith(Paint p,ColorMatrix cm) { p.setColorFilter(new ColorMatrixColorFilter(cm)); return p; }
 
     private void updateLabels() {
         exposureLabel.setText("نوردهی: "+exposure);
@@ -177,6 +182,7 @@ public class ImageEditorActivity extends Activity {
     private void resetEdits() {
         exposure=0; contrast=100; saturation=100; warmth=0;
         rotation=0; flipHorizontal=false; cropRatio=0f; overlayText="";
+        activePreset="none";
         watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE; watermarkPosition=2;
         if(watermarkSizeLabel!=null) watermarkSizeLabel.setText("اندازه نوشته: ۵٪");
         if(watermarkOpacityLabel!=null) watermarkOpacityLabel.setText("شفافیت نوشته: ۹۰٪");
@@ -201,6 +207,34 @@ public class ImageEditorActivity extends Activity {
             ColorMatrix warm=new ColorMatrix(new float[]{
                 1+w,0,0,0,0, 0,1,0,0,0, 0,0,1-w,0,0, 0,0,0,1,0});
             cm.postConcat(warm);
+            ColorMatrix preset = new ColorMatrix();
+            if ("sepia".equals(activePreset)) {
+                preset.set(new float[]{
+                    .393f,.769f,.189f,0,0,
+                    .349f,.686f,.168f,0,0,
+                    .272f,.534f,.131f,0,0,
+                    0,0,0,1,0
+                });
+            } else if ("cool".equals(activePreset)) {
+                preset.set(new float[]{
+                    .94f,0,0,0,0,
+                    0,1f,0,0,0,
+                    0,0,1.10f,0,3,
+                    0,0,0,1,0
+                });
+            } else if ("warm".equals(activePreset)) {
+                preset.set(new float[]{
+                    1.10f,0,0,0,3,
+                    0,1f,0,0,0,
+                    0,0,.92f,0,0,
+                    0,0,0,1,0
+                });
+            } else if ("cinematic".equals(activePreset)) {
+                preset.setSaturation(.88f);
+            } else if ("vivid".equals(activePreset)) {
+                preset.setSaturation(1.12f);
+            }
+            cm.postConcat(preset);
             Bitmap base=Bitmap.createBitmap(original.getWidth(),original.getHeight(),Bitmap.Config.ARGB_8888);
             Canvas canvas=new Canvas(base);
             Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
@@ -312,6 +346,7 @@ public class ImageEditorActivity extends Activity {
                 exposure=0; contrast=100; saturation=100; warmth=0;
                 rotation=0; flipHorizontal=false; cropRatio=0f; overlayText="";
                 watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE; watermarkPosition=2;
+                activePreset="none";
                 if(watermarkSizeLabel!=null) watermarkSizeLabel.setText("اندازه نوشته: ۵٪");
                 if(watermarkOpacityLabel!=null) watermarkOpacityLabel.setText("شفافیت نوشته: ۹۰٪");
                 if(watermarkInput!=null) watermarkInput.setText("");
