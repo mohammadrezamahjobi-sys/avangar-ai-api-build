@@ -110,7 +110,7 @@ public class ImageEditorActivity extends Activity {
             watermarkColor = watermarkColor==Color.WHITE ? Color.BLACK : (watermarkColor==Color.BLACK ? Color.rgb(53,214,208) : Color.WHITE);
             render();
         });
-        addAction(page,"جابه‌جایی محل نوشته (بالا چپ / بالا وسط / پایین چپ / پایین وسط / پایین راست)",() -> { watermarkPosition=(watermarkPosition+1)%5; render(); info.setText("محل نوشته: "+new String[]{"بالا چپ","بالا وسط","پایین چپ","پایین وسط","پایین راست"}[watermarkPosition]); });
+        addAction(page,"جابه‌جایی محل نوشته (بالا چپ / بالا وسط / پایین چپ / پایین وسط / پایین راست)",() -> { watermarkPosition=(watermarkPosition+1)%5; render(); info.setText("محل نوشته تغییر کرد."); });
         addAction(page,"ثبت نوشته روی تصویر",() -> { overlayText=watermarkInput.getText().toString().trim(); render(); });
         addAction(page,"حذف نوشته از تصویر",() -> { overlayText=""; watermarkInput.setText(""); render(); });
 
@@ -311,7 +311,7 @@ public class ImageEditorActivity extends Activity {
                 original=b; edited=b;
                 exposure=0; contrast=100; saturation=100; warmth=0;
                 rotation=0; flipHorizontal=false; cropRatio=0f; overlayText="";
-                watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE;
+                watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE; watermarkPosition=2;
                 if(watermarkSizeLabel!=null) watermarkSizeLabel.setText("اندازه نوشته: ۵٪");
                 if(watermarkOpacityLabel!=null) watermarkOpacityLabel.setText("شفافیت نوشته: ۹۰٪");
                 if(watermarkInput!=null) watermarkInput.setText("");
