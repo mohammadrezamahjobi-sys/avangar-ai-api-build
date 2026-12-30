@@ -456,9 +456,20 @@ public class ImageEditorActivity extends Activity {
                 }
                 if(b==null)throw new Exception("فرمت تصویر پشتیبانی نمی‌شود");
                 renderGeneration.incrementAndGet();
-                if(edited!=null && edited!=original)edited.recycle();
-                if(original!=null)original.recycle();
-                original=b; edited=b;
+                final Bitmap previousOriginal = original;
+                final Bitmap previousEdited = edited;
+                original = b;
+                edited = b;
+                // The single-thread render queue may still be reading the previous source.
+                // Recycle old bitmaps only after every earlier render task has left the queue.
+                renderExecutor.execute(() -> {
+                    if (previousEdited != null && previousEdited != previousOriginal && !previousEdited.isRecycled()) {
+                        previousEdited.recycle();
+                    }
+                    if (previousOriginal != null && !previousOriginal.isRecycled()) {
+                        previousOriginal.recycle();
+                    }
+                });
                 exposure=0; contrast=100; saturation=100; warmth=0; shadows=0; highlights=0;
                 rotation=0; straightenAngle=0f; flipHorizontal=false; flipVertical=false; cropRatio=0f; vignette=0; overlayText=""; watermarkOutline=true;
                 watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE; watermarkPosition=2;
@@ -487,8 +498,9 @@ public class ImageEditorActivity extends Activity {
     @Override protected void onDestroy() {
         renderGeneration.incrementAndGet();
         renderExecutor.shutdownNow();
-        if(edited!=null && edited!=original)edited.recycle();
-        if(original!=null)original.recycle();
+        // A render task may still be unwinding after interruption. Do not recycle its
+        // source bitmap here; let the worker/activity references be reclaimed safely.
+        if (preview != null) preview.setImageDrawable(null);
         super.onDestroy();
     }
 }
