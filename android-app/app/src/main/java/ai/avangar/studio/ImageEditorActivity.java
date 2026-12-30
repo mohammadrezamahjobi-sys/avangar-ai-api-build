@@ -41,6 +41,7 @@ public class ImageEditorActivity extends Activity {
     private EditText watermarkInput;
     private String overlayText = "";
     private int watermarkSizePercent = 5, watermarkOpacity = 90, watermarkColor = Color.WHITE;
+    private int watermarkPosition = 2; // 0 top-left, 1 top-center, 2 bottom-left, 3 bottom-center, 4 bottom-right
     private TextView watermarkSizeLabel, watermarkOpacityLabel;
 
     @Override public void onCreate(Bundle state) {
@@ -109,6 +110,7 @@ public class ImageEditorActivity extends Activity {
             watermarkColor = watermarkColor==Color.WHITE ? Color.BLACK : (watermarkColor==Color.BLACK ? Color.rgb(53,214,208) : Color.WHITE);
             render();
         });
+        addAction(page,"جابه‌جایی محل نوشته (بالا چپ / بالا وسط / پایین چپ / پایین وسط / پایین راست)",() -> { watermarkPosition=(watermarkPosition+1)%5; render(); info.setText("محل نوشته: "+new String[]{"بالا چپ","بالا وسط","پایین چپ","پایین وسط","پایین راست"}[watermarkPosition]); });
         addAction(page,"ثبت نوشته روی تصویر",() -> { overlayText=watermarkInput.getText().toString().trim(); render(); });
         addAction(page,"حذف نوشته از تصویر",() -> { overlayText=""; watermarkInput.setText(""); render(); });
 
@@ -175,7 +177,7 @@ public class ImageEditorActivity extends Activity {
     private void resetEdits() {
         exposure=0; contrast=100; saturation=100; warmth=0;
         rotation=0; flipHorizontal=false; cropRatio=0f; overlayText="";
-        watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE;
+        watermarkSizePercent=5; watermarkOpacity=90; watermarkColor=Color.WHITE; watermarkPosition=2;
         if(watermarkSizeLabel!=null) watermarkSizeLabel.setText("اندازه نوشته: ۵٪");
         if(watermarkOpacityLabel!=null) watermarkOpacityLabel.setText("شفافیت نوشته: ۹۰٪");
         if(watermarkInput!=null) watermarkInput.setText("");
@@ -232,8 +234,14 @@ public class ImageEditorActivity extends Activity {
                 textPaint.setTextSize(Math.max(18f,transformed.getWidth()*watermarkSizePercent/100f));
                 textPaint.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD));
                 textPaint.setShadowLayer(4f,2f,2f,Color.BLACK);
-                float x=Math.max(18f,transformed.getWidth()*0.035f);
-                float y=transformed.getHeight()-Math.max(24f,transformed.getHeight()*0.045f);
+                float marginX=Math.max(18f,transformed.getWidth()*0.035f);
+                float marginY=Math.max(24f,transformed.getHeight()*0.045f);
+                float textWidth=textPaint.measureText(overlayText);
+                float x=marginX;
+                if(watermarkPosition==1 || watermarkPosition==3) x=Math.max(marginX,(transformed.getWidth()-textWidth)/2f);
+                else if(watermarkPosition==4) x=Math.max(marginX,transformed.getWidth()-marginX-textWidth);
+                boolean top=watermarkPosition==0 || watermarkPosition==1;
+                float y=top ? marginY+textPaint.getTextSize() : transformed.getHeight()-marginY;
                 textCanvas.drawText(overlayText,x,y,textPaint);
                 if(transformed!=original) transformed.recycle();
                 transformed=withText;
