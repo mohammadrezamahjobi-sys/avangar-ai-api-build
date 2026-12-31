@@ -32,14 +32,16 @@ jobs:
       - name: Build unified Avangar APK
         working-directory: android-app
         run: gradle --no-daemon assembleDebug
-      - name: Package complete source ZIP
-        run: zip -r avangar-source-0.24.1.zip . -x '.git/*' '*/build/*' '.gradle/*' '*/.gradle/*'
+      - name: Package complete source ZIP with sequential build number
+        run: |
+          zip -r AVANGAR_069_SOURCE.zip . -x '.git/*' '*/build/*' '.gradle/*' '*/.gradle/*'
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk AVANGAR_069_APK.apk
       - name: Upload APK and source artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: avangar-ai-0.24.1-unified
+          name: AVANGAR_069_BUNDLE
           path: |
-            android-app/app/build/outputs/apk/debug/app-debug.apk
-            avangar-source-0.24.1.zip
+            AVANGAR_069_APK.apk
+            AVANGAR_069_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
