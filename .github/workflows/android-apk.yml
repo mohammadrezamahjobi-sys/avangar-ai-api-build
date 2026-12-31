@@ -15,11 +15,11 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
-      - name: Set up Java 17
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
       - name: Restore stable debug signing key
         uses: actions/cache@v4
         with:
@@ -28,20 +28,20 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: "8.14.3"
       - name: Build unified Avangar APK
         working-directory: android-app
         run: gradle --no-daemon assembleDebug
       - name: Package complete source ZIP with sequential build number
         run: |
-          zip -r AVANGAR_072_SOURCE.zip . -x '.git/*' '*/build/*' '.gradle/*' '*/.gradle/*'
-          cp android-app/app/build/outputs/apk/debug/app-debug.apk AVANGAR_072_APK.apk
+          zip -r AVANGAR_073_SOURCE.zip . -x '.git/*' '*/build/*' '.gradle/*' '*/.gradle/*'
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk AVANGAR_073_APK.apk
       - name: Upload APK and source artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: AVANGAR_072_BUNDLE
+          name: AVANGAR_073_BUNDLE
           path: |
-            AVANGAR_072_APK.apk
-            AVANGAR_072_SOURCE.zip
+            AVANGAR_073_APK.apk
+            AVANGAR_073_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
