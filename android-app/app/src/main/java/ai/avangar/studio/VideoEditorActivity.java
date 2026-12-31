@@ -167,18 +167,20 @@ public class VideoEditorActivity extends Activity {
         status.setText("در حال برش ویدئو؛ لطفاً برنامه را نبند...");
         worker.execute(() -> {
             String result;
+            File output = new File(getCacheDir(),"avangar_trim_"+System.currentTimeMillis()+".mp4");
             try {
-                File output = new File(getCacheDir(),"avangar_trim_"+System.currentTimeMillis()+".mp4");
                 trim(input,output,start,end);
                 Uri saved = publish(output);
-                output.delete();
                 result = "برش با موفقیت ذخیره شد: "+saved;
             } catch (Exception e) {
                 result = "برش انجام نشد: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage());
+            } finally {
+                if (output.exists()) output.delete();
             }
             final String message = result;
             runOnUiThread(() -> {
                 status.setText(message);
+                status.setTextColor(message.startsWith("برش با موفقیت") ? 0xFF55D6C2 : 0xFFFF8A80);
                 exportButton.setEnabled(true);
             });
         });
@@ -298,16 +300,23 @@ public class VideoEditorActivity extends Activity {
         status.setText("در حال بررسی سازگاری و ادغام کلیپ‌ها...");
         worker.execute(() -> {
             String result;
+            File output = new File(getCacheDir(), "avangar_join_" + System.currentTimeMillis() + ".mp4");
             try {
-                File output = new File(getCacheDir(), "avangar_join_" + System.currentTimeMillis() + ".mp4");
                 concatenate(inputs, output);
-                Uri saved = publish(output); output.delete();
+                Uri saved = publish(output);
                 result = "ادغام با موفقیت ذخیره شد: " + saved;
             } catch (Exception e) {
                 result = "ادغام انجام نشد: " + (e.getMessage()==null ? e.getClass().getSimpleName() : e.getMessage());
+            } finally {
+                if (output.exists()) output.delete();
             }
             final String message = result;
-            runOnUiThread(() -> { status.setText(message); joinButton.setEnabled(selectedClips.size() >= 2); exportButton.setEnabled(true); });
+            runOnUiThread(() -> {
+                status.setText(message);
+                status.setTextColor(message.startsWith("ادغام با موفقیت") ? 0xFF55D6C2 : 0xFFFF8A80);
+                joinButton.setEnabled(selectedClips.size() >= 2);
+                exportButton.setEnabled(true);
+            });
         });
     }
     private void concatenate(List<Uri> inputs, File destination) throws Exception {
