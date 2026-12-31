@@ -34,14 +34,14 @@ jobs:
         run: gradle --no-daemon assembleDebug
       - name: Package complete source ZIP with sequential build number
         run: |
-          zip -r AVANGAR_070_SOURCE.zip . -x '.git/*' '*/build/*' '.gradle/*' '*/.gradle/*'
-          cp android-app/app/build/outputs/apk/debug/app-debug.apk AVANGAR_070_APK.apk
+          zip -r AVANGAR_071_SOURCE.zip . -x '.git/*' '*/build/*' '.gradle/*' '*/.gradle/*'
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk AVANGAR_071_APK.apk
       - name: Upload APK and source artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: AVANGAR_070_BUNDLE
+          name: AVANGAR_071_BUNDLE
           path: |
-            AVANGAR_070_APK.apk
-            AVANGAR_070_SOURCE.zip
+            AVANGAR_071_APK.apk
+            AVANGAR_071_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
