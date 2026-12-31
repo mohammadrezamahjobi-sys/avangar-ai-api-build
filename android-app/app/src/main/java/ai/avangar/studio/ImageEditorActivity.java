@@ -411,24 +411,41 @@ public class ImageEditorActivity extends Activity {
 
     private void saveImage() {
         if(edited==null || edited==original){Toast.makeText(this,"ابتدا تصویر را انتخاب و ویرایش کن.",Toast.LENGTH_SHORT).show();return;}
+        final Bitmap bitmapToSave = edited;
         String name="Avangar_"+new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.US).format(new Date())+".jpg";
         Uri uri=null;
+        boolean saved=false;
         try {
             android.content.ContentValues values=new android.content.ContentValues();
             values.put(MediaStore.Images.Media.DISPLAY_NAME,name);
             values.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");
-            values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/Avangar");
+            if(android.os.Build.VERSION.SDK_INT>=29) {
+                values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/Avangar");
+                values.put(MediaStore.Images.Media.IS_PENDING,1);
+            }
             uri=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
             if(uri==null)throw new Exception("ساخت فایل مقصد ناموفق بود");
-            try(OutputStream out=getContentResolver().openOutputStream(uri)){
+            try(OutputStream out=getContentResolver().openOutputStream(uri,"w")){
                 if(out==null)throw new Exception("فایل خروجی باز نشد");
-                edited.compress(Bitmap.CompressFormat.JPEG,95,out);
+                if(!bitmapToSave.compress(Bitmap.CompressFormat.JPEG,95,out))
+                    throw new Exception("فشرده‌سازی تصویر ناموفق بود.");
+                out.flush();
             }
+            if(android.os.Build.VERSION.SDK_INT>=29) {
+                android.content.ContentValues ready=new android.content.ContentValues();
+                ready.put(MediaStore.Images.Media.IS_PENDING,0);
+                if(getContentResolver().update(uri,ready,null,null)!=1)
+                    throw new Exception("ثبت نهایی تصویر در گالری ناموفق بود.");
+            }
+            saved=true;
             info.setText("ذخیره شد: Pictures/Avangar/"+name);
             Toast.makeText(this,"تصویر ذخیره شد.",Toast.LENGTH_LONG).show();
         } catch(Exception e) {
-            if(uri!=null)getContentResolver().delete(uri,null,null);
-            info.setText("خطا در ذخیره: "+e.getMessage());
+            info.setText("خطا در ذخیره: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()));
+        } finally {
+            if(!saved && uri!=null) {
+                try { getContentResolver().delete(uri,null,null); } catch(Exception ignored) {}
+            }
         }
     }
 
