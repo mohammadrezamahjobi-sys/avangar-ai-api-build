@@ -6,11 +6,11 @@ android {
     compileSdk = 36
     defaultConfig {
         // Parallel-install identity: keeps the previously installed app and its data untouched.
-        applicationId = "ai.avangar.studio.next"
+        applicationId = "ai.avangar.studio"
         minSdk = 23
         targetSdk = 35
-        versionCode = 25
-        versionName = "0.24.0"
+        versionCode = 26
+        versionName = "0.24.1"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
