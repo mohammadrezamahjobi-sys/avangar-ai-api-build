@@ -581,6 +581,7 @@ public class MainActivity extends Activity {
     }
     private void saveMusicToPhone() {
         final String sourceUrl = downloadUrl;
+        final String sourceTitle = pendingSongTitle;
         if (sourceUrl == null) {
             status.setText("ابتدا یک قطعه بساز.");
             return;
@@ -599,7 +600,7 @@ public class MainActivity extends Activity {
                 c.setReadTimeout(120000);
                 c.setRequestMethod("GET");
                 if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
-                String fileName = safeSongFileStem(pendingSongTitle) + "-" + System.currentTimeMillis() + ".wav";
+                String fileName = safeSongFileStem(sourceTitle) + "-" + System.currentTimeMillis() + ".wav";
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Audio.Media.DISPLAY_NAME, fileName);
@@ -642,7 +643,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 status.setText(message);
                 status.setTextColor(success ? CYAN : 0xFFFF8A80);
-                downloadButton.setText(success ? "ذخیرهٔ دوبارهٔ WAV: " + pendingSongTitle : "تلاش دوباره برای ذخیرهٔ WAV");
+                downloadButton.setText(success ? "ذخیرهٔ دوبارهٔ WAV: " + sourceTitle : "تلاش دوباره برای ذخیرهٔ WAV");
                 downloadButton.setEnabled(true);
             });
         });
