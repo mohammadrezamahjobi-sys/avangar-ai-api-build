@@ -101,10 +101,11 @@ Never invent capabilities, model downloads, progress, or results.
             }
             val answer = StringBuilder()
             try {
-                active.sendMessageStream(prompt, object : MessageCallback {
+                // LiteRT-LM 0.16.1 exposes the callback API as sendMessageAsync.
+                active.sendMessageAsync(prompt, object : MessageCallback {
                     override fun onMessage(message: Message) {
-                        val piece = message.text
-                        if (!piece.isNullOrEmpty()) answer.append(piece)
+                        val piece = message.contents.toString()
+                        if (piece.isNotEmpty()) answer.append(piece)
                     }
 
                     override fun onDone() {
