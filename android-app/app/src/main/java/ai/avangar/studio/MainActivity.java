@@ -75,6 +75,10 @@ public class MainActivity extends Activity {
         page.addView(text("موسیقی، صدای شخصی، تصویر و ویدئو در یک محیط واحد.", 14, 0xFFB8BBCB, false));
         addSpace(page, 18);
         addModule(page, "♫   آهنگ‌سازی", "تنظیم چندلایه: ملودی، هارمونی، بیس و ریتم؛ خروجی استریو WAV");
+        Button audioStudio = new Button(this);
+        audioStudio.setText("باز کردن استودیوی صوتی");
+        audioStudio.setOnClickListener(v -> startActivity(new Intent(this, AudioStudioActivity.class)));
+        page.addView(audioStudio);
         addModule(page, "◉   صدای شخصی", "ضبط نمونه صدای خودت، بازشنوی و ارسال امن به API با رضایت صریح؛ مدل تبدیل/خوانندگی هنوز نصب نشده");
         addVoiceStudio(page);
         addModule(page, "▧   ویرایش تصویر", "ویرایش حرفه‌ای پایه: نوردهی، کنتراست، اشباع، گرمی رنگ، چرخش، قرینه‌سازی و برش کادر");
