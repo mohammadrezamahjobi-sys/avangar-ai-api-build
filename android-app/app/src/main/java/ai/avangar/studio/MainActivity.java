@@ -79,6 +79,10 @@ public class MainActivity extends Activity {
         audioStudio.setText("باز کردن استودیوی صوتی");
         audioStudio.setOnClickListener(v -> startActivity(new Intent(this, AudioStudioActivity.class)));
         page.addView(audioStudio);
+        Button assistantButton = new Button(this);
+        assistantButton.setText("گفتگو با دستیار آوانگار");
+        assistantButton.setOnClickListener(v -> startActivity(new Intent(this, AvangarAssistantActivity.class)));
+        page.addView(assistantButton);
         addModule(page, "◉   صدای شخصی", "ضبط نمونه صدای خودت، بازشنوی و ارسال امن به API با رضایت صریح؛ مدل تبدیل/خوانندگی هنوز نصب نشده");
         addVoiceStudio(page);
         addModule(page, "▧   ویرایش تصویر", "ویرایش حرفه‌ای پایه: نوردهی، کنتراست، اشباع، گرمی رنگ، چرخش، قرینه‌سازی و برش کادر");
