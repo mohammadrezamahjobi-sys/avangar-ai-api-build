@@ -14,208 +14,235 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import java.util.ArrayList;
 import java.util.Locale;
 
 public class AudioStudioActivity extends Activity {
-    private static final int BG = Color.rgb(16,18,29);
-    private static final int PANEL = Color.rgb(35,39,57);
-    private static final int CYAN = Color.rgb(53,214,208);
-    private static final int PICK_AUDIO = 7301;
-    private MediaPlayer player;
-    private Uri selectedUri;
-    private TextView fileLabel, status, timeLabel;
-    private SeekBar seek;
+    private static final int BG=Color.rgb(16,18,29), PANEL=Color.rgb(35,39,57), CYAN=Color.rgb(53,214,208);
+    private static final int PICK_AUDIO=7301, MAX_TRACKS=8;
+    private final ArrayList<AudioTrack> tracks=new ArrayList<>();
+    private final Handler handler=new Handler();
+    private LinearLayout trackList;
+    private TextView status, masterLabel;
+    private SeekBar masterVolume;
     private Button playButton, stopButton;
-    private final Handler handler = new Handler();
-    private boolean dragging = false;
+    private boolean preparing=false, playing=false;
+    private int readyCount=0;
+    private float masterGain=1f;
 
-    @Override protected void onCreate(Bundle state) {
+    private static class AudioTrack {
+        Uri uri;
+        String name;
+        MediaPlayer player;
+        float gain=1f;
+        TextView title, volumeText;
+        SeekBar volume;
+        Button remove;
+        boolean prepared=false;
+        AudioTrack(Uri u,String n){uri=u;name=n;}
+    }
+
+    @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.rgb(20,23,39));
         getWindow().setNavigationBarColor(BG);
-        LinearLayout page = new LinearLayout(this);
+        LinearLayout page=new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(20),dp(28),dp(20),dp(24));
+        page.setPadding(dp(18),dp(24),dp(18),dp(24));
         page.setBackgroundColor(BG);
-        TextView heading = label("AVANGAR AUDIO",27,Color.WHITE,true);
-        page.addView(heading);
-        page.addView(label("استودیوی پخش و بررسی فایل صوتی",16,CYAN,true));
-        addGap(page,18);
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16),dp(16),dp(16),dp(16));
-        card.setBackgroundColor(PANEL);
-        page.addView(card,new LinearLayout.LayoutParams(-1,-2));
-        fileLabel=label("هنوز فایلی انتخاب نشده",15,Color.WHITE,true);
-        card.addView(fileLabel);
-        Button pick = new Button(this);
-        pick.setText("انتخاب فایل صوتی از گوشی");
-        pick.setOnClickListener(v -> pickAudio());
-        card.addView(pick);
-        seek=new SeekBar(this);
-        seek.setMax(1000);
-        card.addView(seek);
-        timeLabel=label("00:00 / 00:00",13,0xFFB8BBCB,false);
-        timeLabel.setGravity(Gravity.CENTER);
-        card.addView(timeLabel);
+        page.addView(label("AVANGAR AUDIO",26,Color.WHITE,true));
+        page.addView(label("میکسر چندلایه صوتی",17,CYAN,true));
+        page.addView(label("تا ۸ فایل صوتی را هم‌زمان پخش کن و بلندی هر لایه را جداگانه تنظیم کن.",13,0xFFB8BBCB,false));
+        Button add=button("افزودن فایل‌های صوتی");
+        add.setOnClickListener(v->pickAudio());
+        page.addView(add);
+        LinearLayout master=new LinearLayout(this);
+        master.setOrientation(LinearLayout.VERTICAL);
+        master.setPadding(dp(12),dp(8),dp(12),dp(8));
+        master.setBackgroundColor(PANEL);
+        masterLabel=label("صدای کلی: 100٪",14,Color.WHITE,true);
+        master.addView(masterLabel);
+        masterVolume=new SeekBar(this);
+        masterVolume.setMax(100);
+        masterVolume.setProgress(100);
+        masterVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int p,boolean from){masterGain=p/100f;masterLabel.setText("صدای کلی: "+p+"٪");applyAllVolumes();}
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){}
+        });
+        master.addView(masterVolume);
+        page.addView(master,new LinearLayout.LayoutParams(-1,-2));
+        trackList=new LinearLayout(this);
+        trackList.setOrientation(LinearLayout.VERTICAL);
+        page.addView(trackList);
         LinearLayout controls=new LinearLayout(this);
         controls.setGravity(Gravity.CENTER);
-        playButton=new Button(this);
-        playButton.setText("پخش");
-        playButton.setEnabled(false);
-        playButton.setOnClickListener(v -> togglePlayback());
-        controls.addView(playButton);
-        stopButton=new Button(this);
-        stopButton.setText("توقف");
+        playButton=button("پخش هم‌زمان لایه‌ها");
+        playButton.setOnClickListener(v->playAll());
+        controls.addView(playButton,new LinearLayout.LayoutParams(0,-2,1));
+        stopButton=button("توقف");
         stopButton.setEnabled(false);
-        stopButton.setOnClickListener(v -> stopPlayback());
-        controls.addView(stopButton);
-        card.addView(controls);
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            @Override public void onProgressChanged(SeekBar s,int progress,boolean fromUser){
-                if(fromUser && player!=null && player.isPlaying()) timeLabel.setText(format(player.getDuration()*progress/1000)+" / "+format(player.getDuration()));
-            }
-            @Override public void onStartTrackingTouch(SeekBar s){dragging=true;}
-            @Override public void onStopTrackingTouch(SeekBar s){
-                dragging=false;
-                if(player!=null){
-                    int duration=player.getDuration();
-                    player.seekTo(duration*s.getProgress()/1000);
-                    updateProgress();
-                }
-            }
-        });
-        addGap(page,14);
-        status=label("فایل‌های صوتی را بدون بارگذاری در سرور، مستقیماً از گوشی باز کن.",13,0xFFB8BBCB,false);
+        stopButton.setOnClickListener(v->stopAll());
+        controls.addView(stopButton,new LinearLayout.LayoutParams(0,-2,1));
+        page.addView(controls);
+        status=label("برای شروع، یک یا چند فایل صوتی انتخاب کن. فایل‌ها فقط روی گوشی پردازش می‌شوند.",13,0xFFB8BBCB,false);
         page.addView(status);
-        page.addView(label("این بخش فعلاً برای انتخاب، پخش، جابه‌جایی در فایل و بررسی مدت‌زمان است؛ برش و میکس چندترکه در مرحله بعد اضافه می‌شود.",12,0xFFFFC078,false));
+        page.addView(label("این نسخه میکس زنده و کنترل مستقل لایه‌ها را انجام می‌دهد؛ رندر و ذخیره میکس نهایی به‌عنوان فایل صوتی هنوز اضافه نشده است.",12,0xFFFFC078,false));
         setContentView(page);
     }
 
     private void pickAudio(){
-        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("audio/*");
-        startActivityForResult(intent,PICK_AUDIO);
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("audio/*");
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        startActivityForResult(i,PICK_AUDIO);
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode!=PICK_AUDIO || resultCode!=RESULT_OK || data==null || data.getData()==null)return;
-        selectedUri=data.getData();
-        try { getContentResolver().takePersistableUriPermission(selectedUri,Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch(Exception ignored){}
-        stopPlayback();
-        fileLabel.setText(queryName(selectedUri));
-        playButton.setEnabled(true);
-        status.setText("فایل انتخاب شد. برای شروع پخش دکمه پخش را بزن.");
-        status.setTextColor(CYAN);
+        if(requestCode!=PICK_AUDIO||resultCode!=RESULT_OK||data==null)return;
+        stopAll();
+        ArrayList<Uri> chosen=new ArrayList<>();
+        if(data.getClipData()!=null){
+            for(int i=0;i<data.getClipData().getItemCount();i++)chosen.add(data.getClipData().getItemAt(i).getUri());
+        }else if(data.getData()!=null)chosen.add(data.getData());
+        int added=0;
+        for(Uri uri:chosen){
+            if(tracks.size()>=MAX_TRACKS)break;
+            boolean duplicate=false;
+            for(AudioTrack t:tracks)if(t.uri.equals(uri)){duplicate=true;break;}
+            if(duplicate)continue;
+            try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+            tracks.add(new AudioTrack(uri,queryName(uri)));
+            added++;
+        }
+        renderTracks();
+        status.setText(added>0?added+" لایه صوتی اضافه شد. برای شنیدن میکس، پخش هم‌زمان را بزن.":"فایل جدیدی اضافه نشد؛ سقف ۸ لایه است.");
+        status.setTextColor(added>0?CYAN:0xFFFFC078);
     }
 
     private String queryName(Uri uri){
         try(Cursor c=getContentResolver().query(uri,null,null,null,null)){
-            if(c!=null && c.moveToFirst()){
+            if(c!=null&&c.moveToFirst()){
                 int col=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
                 if(col>=0)return c.getString(col);
             }
         }catch(Exception ignored){}
-        return "فایل صوتی انتخاب‌شده";
+        return "فایل صوتی";
     }
 
-    private void togglePlayback(){
-        if(player!=null){
-            if(player.isPlaying()){player.pause();playButton.setText("ادامه");status.setText("پخش موقتاً متوقف شد.");}
-            else {player.start();playButton.setText("مکث");status.setText("در حال پخش...");updateProgress();}
-            return;
-        }
-        if(selectedUri==null)return;
-        playButton.setEnabled(false);
-        status.setText("در حال آماده‌سازی فایل صوتی...");
-        try{
-            player=new MediaPlayer();
-            player.setDataSource(this,selectedUri);
-            player.setOnPreparedListener(mp->{
-                playButton.setEnabled(true);
-                stopButton.setEnabled(true);
-                seek.setEnabled(true);
-                seek.setProgress(0);
-                timeLabel.setText("00:00 / "+format(mp.getDuration()));
-                mp.start();
-                playButton.setText("مکث");
-                status.setText("در حال پخش فایل صوتی");
-                updateProgress();
+    private void renderTracks(){
+        trackList.removeAllViews();
+        for(int index=0;index<tracks.size();index++){
+            final AudioTrack track=tracks.get(index);
+            LinearLayout card=new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(12),dp(8),dp(12),dp(8));
+            card.setBackgroundColor(PANEL);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+            lp.topMargin=dp(8);
+            trackList.addView(card,lp);
+            LinearLayout heading=new LinearLayout(this);
+            heading.setGravity(Gravity.CENTER_VERTICAL);
+            track.title=label((index+1)+". "+track.name,13,Color.WHITE,true);
+            heading.addView(track.title,new LinearLayout.LayoutParams(0,-2,1));
+            track.remove=button("حذف");
+            track.remove.setOnClickListener(v->{releaseTrack(track);tracks.remove(track);stopAll();renderTracks();});
+            heading.addView(track.remove);
+            card.addView(heading);
+            track.volumeText=label("بلندی لایه: "+Math.round(track.gain*100)+"٪",12,0xFFB8BBCB,false);
+            card.addView(track.volumeText);
+            track.volume=new SeekBar(this);
+            track.volume.setMax(100);
+            track.volume.setProgress(Math.round(track.gain*100));
+            track.volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar s,int p,boolean from){track.gain=p/100f;track.volumeText.setText("بلندی لایه: "+p+"٪");applyVolume(track);}
+                public void onStartTrackingTouch(SeekBar s){}
+                public void onStopTrackingTouch(SeekBar s){}
             });
-            player.setOnCompletionListener(mp->{
-                playButton.setText("پخش");
-                seek.setProgress(1000);
-                status.setText("پخش فایل به پایان رسید.");
-                handler.removeCallbacks(progressTask);
-            });
-            player.setOnErrorListener((mp,what,extra)->{
-                releasePlayer();
-                status.setText("پخش این فایل ممکن نشد؛ قالب فایل را بررسی کن.");
-                playButton.setText("پخش");
-                playButton.setEnabled(selectedUri!=null);
-                stopButton.setEnabled(false);
-                return true;
-            });
-            player.prepareAsync();
-        }catch(Exception e){
-            releasePlayer();
-            playButton.setEnabled(true);
-            status.setText("بازکردن فایل ناموفق بود: "+e.getMessage());
+            card.addView(track.volume);
         }
     }
 
-    private final Runnable progressTask=new Runnable(){
-        @Override public void run(){
-            if(player!=null){
-                updateProgress();
-                if(player.isPlaying())handler.postDelayed(this,300);
+    private void playAll(){
+        if(tracks.isEmpty()){status.setText("ابتدا فایل صوتی اضافه کن.");return;}
+        stopAllPlayersOnly();
+        preparing=true;playing=false;readyCount=0;
+        playButton.setEnabled(false);stopButton.setEnabled(true);
+        status.setText("در حال آماده‌سازی "+tracks.size()+" لایه صوتی...");
+        final int session=++playSession;
+        for(AudioTrack track:tracks){
+            try{
+                track.player=new MediaPlayer();
+                track.prepared=false;
+                track.player.setDataSource(this,track.uri);
+                track.player.setOnPreparedListener(mp->{
+                    if(session!=playSession)return;
+                    track.prepared=true;readyCount++;
+                    if(readyCount==tracks.size())startPreparedTracks(session);
+                });
+                track.player.setOnCompletionListener(mp->{
+                    if(session==playSession && allFinished()) {
+                        playing=false;playButton.setEnabled(true);playButton.setText("پخش دوباره");
+                        status.setText("پخش لایه‌ها به پایان رسید.");
+                    }
+                });
+                track.player.setOnErrorListener((mp,what,extra)->{
+                    if(session==playSession){
+                        status.setText("خطا در خواندن لایه: "+track.name);
+                        status.setTextColor(0xFFFF8A80);
+                        stopAll();
+                    }
+                    return true;
+                });
+                track.player.prepareAsync();
+            }catch(Exception e){
+                status.setText("بازکردن یکی از لایه‌ها ناموفق بود: "+e.getMessage());
+                stopAll();return;
             }
         }
-    };
-
-    private void updateProgress(){
-        if(player==null)return;
-        try{
-            int duration=player.getDuration();
-            int position=player.getCurrentPosition();
-            if(!dragging && duration>0)seek.setProgress((int)(position*1000L/duration));
-            timeLabel.setText(format(position)+" / "+format(duration));
-            if(player.isPlaying())handler.removeCallbacks(progressTask);
-            if(player.isPlaying())handler.postDelayed(progressTask,300);
-        }catch(Exception ignored){}
     }
 
-    private void stopPlayback(){
-        releasePlayer();
-        playButton.setText("پخش");
-        playButton.setEnabled(selectedUri!=null);
-        stopButton.setEnabled(false);
-        seek.setProgress(0);
-        timeLabel.setText("00:00 / 00:00");
-        status.setText("پخش متوقف شد.");
+    private int playSession=0;
+    private void startPreparedTracks(int session){
+        if(session!=playSession)return;
+        for(AudioTrack t:tracks)applyVolume(t);
+        for(AudioTrack t:tracks)if(t.player!=null)try{t.player.start();}catch(Exception ignored){}
+        preparing=false;playing=true;
+        playButton.setEnabled(true);playButton.setText("شروع مجدد میکس");
+        status.setText("در حال پخش هم‌زمان "+tracks.size()+" لایه صوتی.");
+        status.setTextColor(CYAN);
     }
 
-    private void releasePlayer(){
-        handler.removeCallbacks(progressTask);
-        if(player!=null){
-            try{player.stop();}catch(Exception ignored){}
-            try{player.release();}catch(Exception ignored){}
-            player=null;
+    private boolean allFinished(){
+        boolean any=false;
+        for(AudioTrack t:tracks){
+            if(t.player!=null){
+                try{if(t.player.isPlaying())return false; if(t.player.getCurrentPosition()<t.player.getDuration())any=true;}catch(Exception ignored){}
+            }
         }
+        return !any;
     }
 
-    private String format(int ms){
-        int seconds=Math.max(0,ms/1000);
-        return String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60);
+    private void applyAllVolumes(){for(AudioTrack t:tracks)applyVolume(t);}
+    private void applyVolume(AudioTrack t){
+        if(t.player!=null)try{float value=Math.max(0f,Math.min(1f,t.gain*masterGain));t.player.setVolume(value,value);}catch(Exception ignored){}
     }
+
+    private void stopAll(){playSession++;preparing=false;playing=false;stopAllPlayersOnly();playButton.setEnabled(true);playButton.setText("پخش هم‌زمان لایه‌ها");stopButton.setEnabled(false);}
+    private void stopAllPlayersOnly(){for(AudioTrack t:tracks)releaseTrack(t);}
+    private void releaseTrack(AudioTrack t){
+        if(t.player!=null){try{t.player.stop();}catch(Exception ignored){}try{t.player.release();}catch(Exception ignored){}t.player=null;}
+        t.prepared=false;
+    }
+
+    private Button button(String value){Button b=new Button(this);b.setText(value);return b;}
     private TextView label(String value,int size,int color,boolean bold){
         TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);
-        if(bold)t.setTypeface(null,1);
-        t.setPadding(0,dp(5),0,dp(5));return t;
+        if(bold)t.setTypeface(null,1);t.setPadding(0,dp(5),0,dp(5));return t;
     }
-    private void addGap(LinearLayout p,int h){p.addView(new android.view.View(this),new LinearLayout.LayoutParams(1,dp(h)));}
     private int dp(int v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
-    @Override protected void onDestroy(){releasePlayer();super.onDestroy();}
+    @Override protected void onPause(){if(playing||preparing)stopAll();super.onPause();}
+    @Override protected void onDestroy(){stopAll();super.onDestroy();}
 }
