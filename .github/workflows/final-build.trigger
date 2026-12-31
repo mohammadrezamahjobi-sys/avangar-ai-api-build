@@ -1,2 +1,1 @@
-AVANGAR_BUILD_072
-Release 0.27.0
+AVANGAR_BUILD_073\nRelease 0.28.0\n
