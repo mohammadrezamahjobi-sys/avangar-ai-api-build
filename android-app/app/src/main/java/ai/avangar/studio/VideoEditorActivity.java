@@ -475,30 +475,56 @@ public class VideoEditorActivity extends Activity {
         }
     }
 
+    // Publish atomically: incomplete exports must never appear as finished gallery videos.
     private Uri publish(File file) throws Exception {
+        if (file == null || !file.isFile() || file.length() < 1024) {
+            throw new Exception("فایل موقت خروجی معتبر یا کامل نیست.");
+        }
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             ContentValues values = new ContentValues();
             values.put(MediaStore.Video.Media.DISPLAY_NAME,"Avangar_"+System.currentTimeMillis()+".mp4");
             values.put(MediaStore.Video.Media.MIME_TYPE,"video/mp4");
             values.put(MediaStore.Video.Media.RELATIVE_PATH,Environment.DIRECTORY_MOVIES+"/Avangar");
+            values.put(MediaStore.Video.Media.IS_PENDING,1);
             Uri uri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,values);
             if (uri == null) throw new Exception("ساخت فایل خروجی در گالری ناموفق بود");
-            try (InputStream in = new FileInputStream(file);
-                 java.io.OutputStream out = getContentResolver().openOutputStream(uri)) {
-                if (out == null) throw new Exception("فایل مقصد باز نشد");
-                byte[] data = new byte[65536]; int n;
-                while ((n=in.read(data))!=-1) out.write(data,0,n);
+            boolean published = false;
+            try {
+                try (InputStream in = new FileInputStream(file);
+                     java.io.OutputStream out = getContentResolver().openOutputStream(uri,"w")) {
+                    if (out == null) throw new Exception("فایل مقصد باز نشد");
+                    byte[] data = new byte[65536]; int n;
+                    while ((n=in.read(data))!=-1) out.write(data,0,n);
+                    out.flush();
+                }
+                ContentValues ready = new ContentValues();
+                ready.put(MediaStore.Video.Media.IS_PENDING,0);
+                int updated = getContentResolver().update(uri,ready,null,null);
+                if (updated != 1) throw new Exception("ثبت نهایی فایل در گالری ناموفق بود.");
+                published = true;
+                return uri;
+            } finally {
+                if (!published) {
+                    try { getContentResolver().delete(uri,null,null); } catch (Exception ignored) {}
+                }
             }
-            return uri;
         } else {
             File dir = getExternalFilesDir(Environment.DIRECTORY_MOVIES);
             if (dir == null) throw new Exception("پوشه ذخیره‌سازی در دسترس نیست");
             File target = new File(dir,"Avangar_"+System.currentTimeMillis()+".mp4");
-            try (InputStream in = new FileInputStream(file); FileOutputStream out = new FileOutputStream(target)) {
-                byte[] data = new byte[65536]; int n;
-                while ((n=in.read(data))!=-1) out.write(data,0,n);
+            boolean published = false;
+            try {
+                try (InputStream in = new FileInputStream(file); FileOutputStream out = new FileOutputStream(target)) {
+                    byte[] data = new byte[65536]; int n;
+                    while ((n=in.read(data))!=-1) out.write(data,0,n);
+                    out.getFD().sync();
+                }
+                if (target.length() < 1024) throw new Exception("فایل ذخیره‌شده ناقص است.");
+                published = true;
+                return Uri.fromFile(target);
+            } finally {
+                if (!published && target.exists()) target.delete();
             }
-            return Uri.fromFile(target);
         }
     }
 
