@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     private LinearLayout rootPage;
     private Button check, generate, downloadButton;
     private String downloadUrl;
+    private String pendingSongTitle = "Avangar composition";
     private Spinner style;
     private EditText bpm, duration, title, voiceApiKey;
     private CheckBox voiceConsent;
@@ -535,6 +536,11 @@ public class MainActivity extends Activity {
         try { b = Integer.parseInt(songBpm); d = Integer.parseInt(songDuration); }
         catch (Exception ex) { status.setText("BPM و مدت باید عدد باشند."); return; }
         if (b < 50 || b > 160 || d < 4 || d > 60) { status.setText("BPM باید 50 تا 160 و مدت 4 تا 60 ثانیه باشد."); return; }
+        downloadUrl = null;
+        if (downloadButton != null) {
+            downloadButton.setEnabled(false);
+            downloadButton.setText("در انتظار ساخت موسیقی...");
+        }
         generate.setEnabled(false); status.setText("در حال ساخت موسیقی روی سرور...");
         network.execute(() -> {
             HttpURLConnection c = null; String message; String link = null;
@@ -559,12 +565,16 @@ public class MainActivity extends Activity {
                 generate.setEnabled(true);
                 if (url != null) {
                     downloadUrl = url;
+                    pendingSongTitle = songTitle.isEmpty() ? "Avangar composition" : songTitle;
                     if (downloadButton == null) {
                         downloadButton = new Button(this);
-                        downloadButton.setText("ذخیرهٔ فایل WAV در گوشی");
                         downloadButton.setOnClickListener(v -> saveMusicToPhone());
                         rootPage.addView(downloadButton);
                     }
+                    downloadButton.setText("ذخیرهٔ WAV: " + pendingSongTitle);
+                    downloadButton.setEnabled(true);
+                } else if (downloadButton != null) {
+                    downloadButton.setText("ساخت ناموفق بود؛ دوباره تلاش کن");
                 }
             });
         });
@@ -589,7 +599,7 @@ public class MainActivity extends Activity {
                 c.setReadTimeout(120000);
                 c.setRequestMethod("GET");
                 if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
-                String fileName = "Avangar-" + System.currentTimeMillis() + ".wav";
+                String fileName = safeSongFileStem(pendingSongTitle) + "-" + System.currentTimeMillis() + ".wav";
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Audio.Media.DISPLAY_NAME, fileName);
@@ -601,9 +611,7 @@ public class MainActivity extends Activity {
                     try (InputStream in = c.getInputStream();
                          OutputStream out = getContentResolver().openOutputStream(savedUri, "w")) {
                         if (out == null) throw new Exception("فایل مقصد قابل نوشتن نیست.");
-                        byte[] buffer = new byte[16384];
-                        int count;
-                        while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                        copyValidatedWav(in, out);
                     }
                     ContentValues ready = new ContentValues();
                     ready.put(MediaStore.Audio.Media.IS_PENDING, 0);
@@ -617,9 +625,7 @@ public class MainActivity extends Activity {
                     savedFile = new File(folder, fileName);
                     try (InputStream in = c.getInputStream();
                          OutputStream out = new java.io.FileOutputStream(savedFile)) {
-                        byte[] buffer = new byte[16384];
-                        int count;
-                        while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                        copyValidatedWav(in, out);
                     }
                     result = "فایل در فضای موسیقی اختصاصی برنامه ذخیره شد: " + savedFile.getAbsolutePath();
                 }
@@ -636,9 +642,40 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 status.setText(message);
                 status.setTextColor(success ? CYAN : 0xFFFF8A80);
+                downloadButton.setText(success ? "ذخیرهٔ دوبارهٔ WAV: " + pendingSongTitle : "تلاش دوباره برای ذخیرهٔ WAV");
                 downloadButton.setEnabled(true);
             });
         });
+    }
+
+    private String safeSongFileStem(String value) {
+        String cleaned = value == null ? "" : value.trim().replaceAll("[^\\p{L}\\p{N}_-]+", "_");
+        if (cleaned.length() > 48) cleaned = cleaned.substring(0, 48);
+        return cleaned.isEmpty() ? "Avangar" : cleaned;
+    }
+
+    private long copyValidatedWav(InputStream in, OutputStream out) throws Exception {
+        byte[] header = new byte[12];
+        int offset = 0;
+        while (offset < header.length) {
+            int count = in.read(header, offset, header.length - offset);
+            if (count < 0) throw new Exception("فایل دریافتی WAV کامل نیست.");
+            offset += count;
+        }
+        if (header[0] != 'R' || header[1] != 'I' || header[2] != 'F' || header[3] != 'F'
+                || header[8] != 'W' || header[9] != 'A' || header[10] != 'V' || header[11] != 'E') {
+            throw new Exception("فایل دریافتی قالب WAV معتبر ندارد.");
+        }
+        out.write(header);
+        long total = header.length;
+        byte[] buffer = new byte[16384];
+        int count;
+        while ((count = in.read(buffer)) != -1) {
+            out.write(buffer, 0, count);
+            total += count;
+        }
+        if (total <= 44) throw new Exception("فایل WAV خالی یا ناقص است.");
+        return total;
     }
 
     @Override protected void onDestroy() {
