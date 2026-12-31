@@ -20,19 +20,24 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Restore stable debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: avangar-debug-signing-v1
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - name: Build parallel-install APK
+      - name: Build unified Avangar APK
         working-directory: android-app
         run: gradle --no-daemon assembleDebug
       - name: Package complete source ZIP
-        run: zip -r avangar-source-0.24.0.zip . -x '.git/*' '*/build/*' '.gradle/*' '*/.gradle/*'
+        run: zip -r avangar-source-0.24.1.zip . -x '.git/*' '*/build/*' '.gradle/*' '*/.gradle/*'
       - name: Upload APK and source artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: avangar-ai-0.24.0-parallel-install
+          name: avangar-ai-0.24.1-unified
           path: |
             android-app/app/build/outputs/apk/debug/app-debug.apk
             avangar-source-0.24.0.zip
