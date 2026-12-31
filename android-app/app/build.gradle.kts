@@ -9,8 +9,8 @@ android {
         applicationId = "ai.avangar.studio"
         minSdk = 23
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.24.1"
+        versionCode = 27
+        versionName = "0.25.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
